@@ -1,0 +1,32 @@
+[package]
+name = "tokenizer-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tokenizer = { path = ".." }
+
+# Standalone: not a member of the repository workspace (see the root Cargo.toml `exclude`).
+[workspace]
+
+[[bin]]
+name = "tokenizer"
+path = "fuzz_targets/tokenizer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "planner"
+path = "fuzz_targets/planner.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1

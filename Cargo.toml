@@ -1,10 +1,12 @@
 ﻿[workspace]
 resolver = "2"
-members = ["crates/graft-ir"]
+members = ["crates/graft-ir", "crates/tokenizer"]
 # The Wasm spike has its own workspace and release profile; keep it separate.
-exclude = ["spike/go14/wasm"]
+# crates/tokenizer/fuzz is a standalone cargo-fuzz package (nightly).
+exclude = ["spike/go14/wasm", "crates/tokenizer/fuzz"]
 
 # One graft-ir for every consumer (wg-gate, wg-api, verifier, controller):
 # depend on it with `graft-ir.workspace = true`. CI asserts one version in Cargo.lock.
 [workspace.dependencies]
 graft-ir = { path = "crates/graft-ir" }
+tokenizer = { path = "crates/tokenizer" }
