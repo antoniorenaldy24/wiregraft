@@ -1,0 +1,13 @@
+# Kiro Permissions for the ops/ incident workspace (SSOT §10.2, REQ-K-05).
+# Illustrative: field names are [VERIFY-BUILD]. Confirm against the Kiro Permissions UI/schema
+# before relying on it, then record the evidence in KIRO-MAP.md and tests T-PM1..T-PM3.
+tools:
+  shell: deny
+  fs_read: allow
+  fs_write:
+    allow: ["ops/.kiro/specs/grafts/**", "ops/grafts/ir/**"]
+    default: deny
+  mcp:
+    "wiregraft/*": allow
+    "wiregraft/graft_activate_observe": ask
+  web_fetch: deny

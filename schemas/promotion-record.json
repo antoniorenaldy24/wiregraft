@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wiregraft.dev/schemas/promotion-record.json",
+  "title": "WireGraft promotion record (DSSE envelope)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payloadType",
+    "payload",
+    "signatures"
+  ],
+  "description": "Signed by the controller ledger key when the §6.6 promotion rule holds. Thresholds (V_min, S_min, H_min, 2% undetermined+aborted) are checked by the controller for the recorded profile.",
+  "properties": {
+    "payloadType": {
+      "const": "application/vnd.wiregraft.promotion-record.v1+json"
+    },
+    "payload": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/json",
+      "contentSchema": {
+        "$ref": "#/$defs/PromotionRecord"
+      },
+      "description": "Base64 of the JCS-serialized payload. SSOT examples show the decoded payload inline for readability."
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyid",
+          "sig"
+        ],
+        "properties": {
+          "keyid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sig": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "PromotionRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cert_sha256",
+        "profile",
+        "window_s",
+        "requests_seen",
+        "would_act_decided",
+        "vetoes",
+        "accepted_not_acted",
+        "undetermined",
+        "aborted",
+        "healthy_per_scope",
+        "traffic_label",
+        "ts"
+      ],
+      "properties": {
+        "cert_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "not": {
+            "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+        },
+        "profile": {
+          "enum": [
+            "demo",
+            "production"
+          ]
+        },
+        "window_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "requests_seen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "would_act_decided": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vetoes": {
+          "const": 0,
+          "description": "A record with vetoes > 0 is never signed."
+        },
+        "accepted_not_acted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "undetermined": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "aborted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "healthy_per_scope": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method",
+              "media_type",
+              "count"
+            ],
+            "properties": {
+              "method": {
+                "type": "string"
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "distinct_client_sources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "traffic_label": {
+          "enum": [
+            "synthetic",
+            "live"
+          ]
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

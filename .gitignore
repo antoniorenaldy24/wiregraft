@@ -1,0 +1,20 @@
+# Build outputs
+target/
+dist/
+node_modules/
+__pycache__/
+
+# Secrets: never commit (CI secret scan also enforces this)
+.env
+.env.*
+*.pem
+*.key
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Kiro workspaces are part of the submission and MUST stay tracked (Kiroween rules, SSOT §3.1).
+# Do not add .kiro or ops/.kiro to this file; these negations keep them tracked even if a global ignore lists them.
+!/.kiro/
+!/ops/.kiro/

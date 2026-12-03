@@ -1,0 +1,37 @@
+name: ssot
+on: [push, pull_request]
+jobs:
+  ssot-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/wiregraft-oncall-crew
+          path: wiregraft-oncall-crew
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install "jsonschema[format]>=4.18"
+      - name: check-ssot-split
+        run: python scripts/ssot-split.py --crew-root wiregraft-oncall-crew --check
+      - name: check-schemas
+        run: python scripts/check-schemas.py
+      - name: check-steering-cites
+        run: python scripts/check-steering-cites.py
+      - name: steering size budget (product.md + tech.md <= 150 lines; each file <= 120)
+        run: |
+          total=$(cat .kiro/steering/product.md .kiro/steering/tech.md | wc -l)
+          test "$total" -le 150 || { echo "product.md + tech.md = $total lines"; exit 1; }
+          for f in .kiro/steering/*.md ops/.kiro/steering/*.md; do test $(wc -l < "$f") -le 120 || { echo "$f too long"; exit 1; }; done
+      - name: kiro dir committed and not ignored
+        run: |
+          test -d .kiro/steering && test -d .kiro/specs
+          ! git check-ignore -q .kiro/steering/product.md
+          ! git check-ignore -q ops/.kiro/steering/incident.md

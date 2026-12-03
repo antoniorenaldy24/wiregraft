@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wiregraft.dev/schemas/graft-ir.v2.json",
+  "title": "WireGraft graft IR (wiregraft.ir.v2)",
+  "description": "Canonical contract for graft IRs. SSOT §5.1–5.4, Appendix A.1. tier() returns REFUSE for anything invalid here (§5.2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ir_version",
+    "graft_id",
+    "route_scope",
+    "openapi_spec_sha256",
+    "media_types",
+    "action",
+    "transforms",
+    "policy"
+  ],
+  "properties": {
+    "ir_version": {
+      "const": "wiregraft.ir.v2"
+    },
+    "graft_id": {
+      "type": "string",
+      "pattern": "^graft-[0-9]{8}-[0-9]{3}$",
+      "description": "Excluded from semantic_ir (REQ-IR-02)."
+    },
+    "route_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[^?#*]*$",
+          "maxLength": 256,
+          "description": "Exact path, no query string, no wildcard (REQ-IR-03)."
+        }
+      }
+    },
+    "openapi_spec_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+    },
+    "media_types": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+      }
+    },
+    "action": {
+      "enum": [
+        "NORMALIZE",
+        "BLOCK"
+      ]
+    },
+    "transforms": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "json_pointer"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "int_from_lexical",
+              "bool_from_lexical"
+            ]
+          },
+          "json_pointer": {
+            "type": "string",
+            "pattern": "^(/([^/~]|~[01])+){1,8}$",
+            "description": "RFC 6901 pointer, depth 1..8 (D_ptr), no array index or wildcard enforced by tier()."
+          }
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "kind"
+      ],
+      "properties": {
+        "group": {
+          "enum": [
+            "A1_SYNTAX",
+            "A2_CONTRACT"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "invalid_utf8",
+            "json_syntax_error",
+            "string_contains_nul",
+            "json_depth_exceeds",
+            "body_exceeds",
+            "unsupported_content_encoding"
+          ]
+        },
+        "json_pointer": {
+          "type": "string",
+          "pattern": "^(/([^/~]|~[01])+){1,8}$",
+          "description": "RFC 6901 pointer, depth 1..8 (D_ptr), no array index or wildcard enforced by tier()."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "invalid_utf8",
+                  "json_syntax_error"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "group": {
+                "const": "A1_SYNTAX"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "string_contains_nul",
+                  "json_depth_exceeds",
+                  "body_exceeds",
+                  "unsupported_content_encoding"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "group": {
+                "const": "A2_CONTRACT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "string_contains_nul"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "json_pointer"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "json_depth_exceeds",
+                  "body_exceeds"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "limit"
+            ]
+          }
+        }
+      ]
+    },
+    "schema_amendment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "rule",
+        "rejected_examples",
+        "signer",
+        "sig"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "rejected_examples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "signer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "approver_id of a keyed approver"
+        },
+        "sig": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "overflow",
+        "content_encoding",
+        "signed_requests",
+        "max_spans",
+        "ttl_seconds"
+      ],
+      "properties": {
+        "overflow": {
+          "enum": [
+            "PASSTHROUGH",
+            "REJECT_503"
+          ],
+          "description": "REJECT_503 only for BLOCK via signed per-route config (§7.4)."
+        },
+        "content_encoding": {
+          "const": "PASSTHROUGH"
+        },
+        "signed_requests": {
+          "const": "PASSTHROUGH"
+        },
+        "max_spans": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "ttl_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "NORMALIZE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "transforms": {
+            "minItems": 1
+          },
+          "policy": {
+            "properties": {
+              "overflow": {
+                "const": "PASSTHROUGH"
+              }
+            }
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "trigger"
+              ]
+            },
+            {
+              "required": [
+                "schema_amendment"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "BLOCK"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "trigger"
+        ],
+        "properties": {
+          "transforms": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "BLOCK"
+          },
+          "trigger": {
+            "properties": {
+              "group": {
+                "const": "A2_CONTRACT"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "schema_amendment"
+        ]
+      }
+    }
+  ]
+}

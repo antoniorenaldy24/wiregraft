@@ -1,0 +1,17 @@
+# Production governance (SSOT §4.4, §4.5, §6.3, §6.5, §7.10): these paths change only through a reviewed pull request.
+# Replace OWNER with the GitHub username of the repository owner (the solo builder) before the first push,
+# and enable "Require review from Code Owners" in branch protection for main.
+
+/policy/                                @OWNER
+/policy/approvers.toml                  @OWNER
+/policy/revocations.toml                @OWNER
+/policy/normalization.toml              @OWNER
+/policy/response-normalization.toml     @OWNER
+/policy/effective-config-diff.toml      @OWNER
+/schemas/                               @OWNER
+/keys/                                  @OWNER
+/SSOT-Kiroween.md                       @OWNER
+/.kiro/steering/                        @OWNER
+/scripts/                               @OWNER
+/.github/                               @OWNER
+/CODEOWNERS                             @OWNER

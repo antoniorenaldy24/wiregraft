@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wiregraft.dev/schemas/approval.json",
+  "title": "WireGraft approval (A1 ENTER_OBSERVE / A2 PROMOTE_ENFORCE)",
+  "description": "SSOT §4.4. keyed approvals carry a signature over the JCS form of all other fields; sandbox_demo approvals carry room_session + pairing_code + catalog_only=true and no signature; auto_demo approvals are the automatic A1 (ENTER_OBSERVE) of the demo profile and carry neither signature nor pairing code. Profile scoping (auto_demo only under the demo profile) is enforced by Layer 2 check 11.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "phase",
+    "cert_sha256",
+    "plugin_config_sha256",
+    "approver_class",
+    "approver_id",
+    "audience",
+    "ts",
+    "nonce"
+  ],
+  "properties": {
+    "phase": {
+      "enum": [
+        "ENTER_OBSERVE",
+        "PROMOTE_ENFORCE"
+      ]
+    },
+    "cert_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+    },
+    "plugin_config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+    },
+    "promotion_record_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+    },
+    "approver_class": {
+      "enum": [
+        "keyed",
+        "sandbox_demo",
+        "auto_demo"
+      ]
+    },
+    "approver_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1
+    },
+    "catalog_only": {
+      "type": "boolean"
+    },
+    "room_session": {
+      "type": "string",
+      "pattern": "^room-[0-9]+:[0-9a-f]{4,}$"
+    },
+    "pairing_code": {
+      "type": "string",
+      "pattern": "^[A-HJ-NP-Z2-9]{6}$"
+    },
+    "challenge": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]{6}$"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "128-bit random nonce, hex."
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keyid",
+        "sig"
+      ],
+      "properties": {
+        "keyid": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sig": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "PROMOTE_ENFORCE"
+          }
+        },
+        "required": [
+          "phase"
+        ]
+      },
+      "then": {
+        "required": [
+          "promotion_record_sha256"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "approver_class": {
+            "const": "keyed"
+          }
+        },
+        "required": [
+          "approver_class"
+        ]
+      },
+      "then": {
+        "required": [
+          "signature"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "approver_class": {
+            "const": "sandbox_demo"
+          }
+        },
+        "required": [
+          "approver_class"
+        ]
+      },
+      "then": {
+        "required": [
+          "room_session",
+          "pairing_code",
+          "catalog_only"
+        ],
+        "properties": {
+          "audience": {
+            "pattern": "^sandbox-room-[0-9]+$"
+          },
+          "catalog_only": {
+            "const": true
+          }
+        },
+        "not": {
+          "required": [
+            "signature"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "ENTER_OBSERVE"
+          }
+        },
+        "required": [
+          "phase"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "promotion_record_sha256"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "approver_class": {
+            "const": "auto_demo"
+          }
+        },
+        "required": [
+          "approver_class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "phase": {
+            "const": "ENTER_OBSERVE"
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "signature"
+              ]
+            },
+            {
+              "required": [
+                "pairing_code"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

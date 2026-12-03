@@ -1,0 +1,11 @@
+# Keep LF in the repository and working tree on every OS, so `ssot-split --check` is byte-identical on Windows and Linux.
+* text=auto eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Makefile text eol=lf
+*.mk text eol=lf
+*.wasm binary
+*.png binary

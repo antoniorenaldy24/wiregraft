@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wiregraft.dev/schemas/sse-event.json",
+  "title": "WireGraft SSE / event-log event",
+  "description": "SSOT §14.6. The UI renders only from these events; replay files are JSON Lines of the same objects. Fields not relevant to a type are null or absent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "ts",
+    "room_session",
+    "type",
+    "label"
+  ],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "room_session": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "enum": [
+        "incident",
+        "ir_suggested",
+        "verify_progress",
+        "certified",
+        "counterexample",
+        "observe_tick",
+        "veto",
+        "promotion_ready",
+        "approved",
+        "activation",
+        "canary",
+        "breaker_trip",
+        "ungraft",
+        "retire_progress",
+        "retired",
+        "expired",
+        "revoked",
+        "cheat_rejected"
+      ]
+    },
+    "graft_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "OFF",
+        "OBSERVE",
+        "ENFORCE",
+        null
+      ]
+    },
+    "tier": {
+      "enum": [
+        "NORMALIZE",
+        "BLOCK",
+        "REFUSE",
+        null
+      ]
+    },
+    "window_s": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "requests_seen": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "would_act": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "vetoes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "accepted_not_acted": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "undetermined": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "aborted": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "v_min": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "t_min": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "activation": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "idle",
+            "pushing",
+            "workers_ready",
+            "canary",
+            "active",
+            "rolled_back"
+          ]
+        },
+        "k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "state",
+        "k",
+        "n"
+      ]
+    },
+    "breaker": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "armed",
+            "tripped",
+            "disarmed"
+          ]
+        },
+        "last_canary": {
+          "enum": [
+            "pass",
+            "fail",
+            "none"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "last_canary"
+      ]
+    },
+    "ttl_remaining_s": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "kpi": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "affected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "success",
+            "n"
+          ],
+          "properties": {
+            "success": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "unaffected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "success",
+            "n"
+          ],
+          "properties": {
+            "success": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "required": [
+        "affected",
+        "unaffected"
+      ]
+    },
+    "detail": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Type-specific payload (e.g., counterexample, 403 check number, byte diff offsets). Never contains raw captured request bytes."
+    },
+    "label": {
+      "enum": [
+        "Live",
+        "Recorded",
+        "Replay"
+      ]
+    }
+  }
+}

@@ -1,0 +1,462 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wiregraft.dev/schemas/graft-cert.json",
+  "title": "WireGraft graft certificate (DSSE envelope)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payloadType",
+    "payload",
+    "signatures"
+  ],
+  "description": "Signed by the verifier key (D2). SSOT §6.10. Signed only if every check passes, so failure counters are constrained to 0.",
+  "properties": {
+    "payloadType": {
+      "const": "application/vnd.wiregraft.graft-evidence.v4+json"
+    },
+    "payload": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/json",
+      "contentSchema": {
+        "$ref": "#/$defs/GraftEvidence"
+      },
+      "description": "Base64 of the JCS-serialized payload. SSOT examples show the decoded payload inline for readability."
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyid",
+          "sig"
+        ],
+        "properties": {
+          "keyid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sig": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "GraftEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "graft_id",
+        "semantic_ir_sha256",
+        "tier",
+        "interpreter",
+        "plugin_config_sha256",
+        "envoy_effective_config_sha256",
+        "runtime",
+        "openapi_spec_sha256",
+        "media_types",
+        "route_scope",
+        "audience",
+        "backend",
+        "verification",
+        "corpus",
+        "schema_amendment",
+        "lifecycle",
+        "nonce"
+      ],
+      "properties": {
+        "graft_id": {
+          "type": "string"
+        },
+        "semantic_ir_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "not": {
+            "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+        },
+        "tier": {
+          "enum": [
+            "NORMALIZE",
+            "BLOCK"
+          ]
+        },
+        "interpreter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "module_sha256",
+            "interpreter_cert_sha256",
+            "abi_path"
+          ],
+          "properties": {
+            "module_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "interpreter_cert_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "abi_path": {
+              "enum": [
+                "R",
+                "S"
+              ]
+            }
+          }
+        },
+        "plugin_config_sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "OFF",
+            "OBSERVE",
+            "ENFORCE"
+          ],
+          "properties": {
+            "OFF": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "OBSERVE": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "ENFORCE": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            }
+          }
+        },
+        "envoy_effective_config_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "not": {
+            "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+        },
+        "runtime": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "envoy_image_digest",
+            "envoy_build_version",
+            "v8_version",
+            "runtime_guard_forward_added_data_on_continue",
+            "normalization_policy_sha256",
+            "response_normalization_sha256"
+          ],
+          "properties": {
+            "envoy_image_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "envoy_build_version": {
+              "type": "string"
+            },
+            "v8_version": {
+              "type": "string"
+            },
+            "runtime_guard_forward_added_data_on_continue": {
+              "const": true
+            },
+            "normalization_policy_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "response_normalization_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            }
+          }
+        },
+        "openapi_spec_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "not": {
+            "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+        },
+        "media_types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "route_scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[^?#*]*$",
+              "maxLength": 256,
+              "description": "Exact path, no query string, no wildcard (REQ-IR-03)."
+            }
+          }
+        },
+        "audience": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "envoy_cluster",
+            "listener"
+          ],
+          "properties": {
+            "envoy_cluster": {
+              "type": "string"
+            },
+            "listener": {
+              "type": "string"
+            }
+          }
+        },
+        "backend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "image_digest",
+            "commit",
+            "label"
+          ],
+          "properties": {
+            "image_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "commit": {
+              "type": "string"
+            },
+            "label": {
+              "enum": [
+                "real-oss",
+                "our-test-backend"
+              ]
+            }
+          }
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seed_source",
+            "seed",
+            "n_iid",
+            "n_directed",
+            "n_corpus",
+            "counterexamples",
+            "iid_upper_bound_95",
+            "envoy_diff_mismatches",
+            "backend_diff_failures",
+            "framing_violations",
+            "matrix_cells",
+            "modes_tested",
+            "parsers_checked",
+            "unsupported_schema_keywords"
+          ],
+          "properties": {
+            "seed_source": {
+              "const": "verifier_csprng"
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_iid": {
+              "type": "integer",
+              "minimum": 10000
+            },
+            "n_directed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_corpus": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "counterexamples": {
+              "const": 0
+            },
+            "iid_upper_bound_95": {
+              "type": "string"
+            },
+            "envoy_diff_mismatches": {
+              "const": 0
+            },
+            "backend_diff_failures": {
+              "const": 0
+            },
+            "framing_violations": {
+              "const": 0
+            },
+            "matrix_cells": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "passed",
+                "envoy_rejects"
+              ],
+              "properties": {
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "envoy_rejects": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "modes_tested": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "OBSERVE",
+                  "ENFORCE"
+                ]
+              },
+              "minItems": 2,
+              "uniqueItems": true
+            },
+            "parsers_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "contains": {
+                "const": "serde_json"
+              }
+            },
+            "unsupported_schema_keywords": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        },
+        "corpus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provenance",
+            "corpus_sha256",
+            "count"
+          ],
+          "properties": {
+            "provenance": {
+              "enum": [
+                "live_ram_ring",
+                "synthetic_sandbox"
+              ]
+            },
+            "corpus_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "not": {
+                "const": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "description": "Lowercase hex SHA-256. The SHA-256 of the empty input is rejected (REQ-IR-02)."
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "schema_amendment": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "graft-ir.v2.json#/properties/schema_amendment"
+            }
+          ]
+        },
+        "lifecycle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not_before",
+            "expires_at",
+            "max_renewals",
+            "renewal_key"
+          ],
+          "properties": {
+            "not_before": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "max_renewals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "renewal_key": {
+              "type": "string"
+            }
+          }
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "128-bit random nonce, hex."
+        }
+      }
+    }
+  }
+}

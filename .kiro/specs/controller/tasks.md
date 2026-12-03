@@ -1,0 +1,42 @@
+# Controller and API (D3a/D3b) — Tasks
+
+> Hand-written. Requirements: `requirements.md`. Design: `design.md`. Execute tasks in dependency order; ignore calendar dates and never apply a cut line unless explicitly instructed.
+
+- [ ] 1. `wg-controller` (no internet listener, ledger key) and `wg-api` (no keys) with fixed-schema RPC
+  - _Requirements: REQ-CT-13, REQ-CT-08_
+  - _Gate: GO-9_
+- [ ] 2. Layer 2 checks 1–11 with exact error codes; negative tests T-G1–T-G10
+  - _Requirements: REQ-T-01_
+  - _Gate: GO-13_
+- [ ] 3. ECDS server (G) / file writer (F), `vm_id`, `version_info`, WORKERS_READY, rollback
+  - _Requirements: REQ-CT-03_
+  - _Gate: GO-3, GO-14_
+- [ ] 4. Ungraft via mode OFF; unload only at retire/expiry/revocation; reconnect re-push with expiry check
+  - _Requirements: REQ-CT-04, REQ-CT-05_
+  - _Gate: GO-14_
+- [ ] 5. Stats scraper with latching and reset detection; promotion record per `schemas/promotion-record.json`
+  - _Requirements: REQ-CT-02, REQ-O-03_
+  - _Gate: GO-5, GO-14_
+- [ ] 6. Canary prober + breaker + VM-failure re-push + coverage alert
+  - _Requirements: REQ-CT-01, REQ-T-03, REQ-CT-06_
+  - _Gate: GO-5, GO-12_
+- [ ] 7. Approvals per `schemas/approval.json`; demo scope check 11; pairing
+  - _Requirements: REQ-T-04_
+  - _Gate: GO-13_
+- [ ] 8. Revocation watcher (≤ 5 s ungraft)
+  - _Requirements: REQ-T-02_
+- [ ] 9. Ledger (hash-chained, transitions only) + audit log with quotas
+  - _Requirements: REQ-CT-07_
+- [ ] 10. API endpoints, D1 token binding, rate limits, SSE per `schemas/sse-event.json`
+  - _Requirements: REQ-CT-08_
+- [ ] 11. `/tier` and `/sandbox/{room}/cheat`
+  - _Requirements: REQ-CT-09_
+  - _Gate: GO-4_
+- [ ] 12. Tap receiver + RAM ring + typed features + incident engine
+  - _Requirements: REQ-CT-10, REQ-CT-11_
+  - _Gate: GO-8_
+- [ ] 13. Retire probe + weighted flip
+  - _Requirements: REQ-CT-12_
+  - _Gate: GO-10b_
+- [ ] 14. Profiles and thresholds; derive `failure_policy` from tier and mode (§7.6)
+  - _Requirements: REQ-CT-14, REQ-IR-07_
