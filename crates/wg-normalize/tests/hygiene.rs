@@ -1,4 +1,4 @@
-//! Source-level gates (REQ-N-06.2, REQ-N-11.3, security rules): no global mutable state, no panics,
+﻿//! Source-level gates (REQ-N-06.2, REQ-N-11.3, security rules): no global mutable state, no panics,
 //! no `unsafe`, and the import allowlist as the `wg-abi` source declares it.
 use std::path::{Path, PathBuf};
 
@@ -54,7 +54,8 @@ fn unsafe_exists_only_in_wg_abi_and_only_in_its_wasm_modules() {
     for path in rs_files(&abi) {
         let name = path.file_name().unwrap().to_str().unwrap().to_string();
         let text = std::fs::read_to_string(&path).unwrap();
-        let allowed = name == "hostcalls.rs" || name == "dispatch.rs";
+        // local_reply.rs holds `proxy_send_local_response` for wg-block only (feature `local-reply`, wasm32 only).
+        let allowed = name == "hostcalls.rs" || name == "dispatch.rs" || name == "local_reply.rs";
         assert_eq!(text.contains("#![allow(unsafe_code)]"), allowed, "{name}");
         if !allowed {
             assert!(!text.contains("unsafe {") && !text.contains("unsafe impl") && !text.contains("unsafe fn"), "{name}");
@@ -72,7 +73,7 @@ fn unsafe_exists_only_in_wg_abi_and_only_in_its_wasm_modules() {
     assert!(lines < 400, "wg-abi is {lines} lines");
 }
 
-/// The import allowlist (design §5.6): every `proxy_*` the raw ABI can import. `wg-normalize` uses all of
+/// The import allowlist (design Â§5.6): every `proxy_*` the raw ABI can import. `wg-normalize` uses all of
 /// these, `wg-passthrough` only the metrics and log ones.
 const ALLOWLIST: [&str; 10] = [
     "proxy_log",

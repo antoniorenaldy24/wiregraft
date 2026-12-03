@@ -24,6 +24,8 @@ pub use types::{Action, BufferKind, HeaderPairs, HostError, LogLevel, MapKind, M
 
 #[cfg(target_arch = "wasm32")]
 pub mod hostcalls;
+#[cfg(all(target_arch = "wasm32", feature = "local-reply"))]
+pub mod local_reply;
 #[cfg(target_arch = "wasm32")]
 mod dispatch;
 #[cfg(target_arch = "wasm32")]

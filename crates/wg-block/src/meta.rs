@@ -1,0 +1,134 @@
+//! Request eligibility, identical in OBSERVE and ENFORCE (REQ-A-06 via REQ-N-02; design §7.3 step 3).
+//! Same rules as wg-normalize, with two Block differences: an over-size `content-length` is reported to the
+//! caller (a `body_exceeds` trigger turns it into a 413, otherwise it bypasses), and `content-encoding` is
+//! reported instead of bypassing when the trigger is `unsupported_content_encoding`.
+
+use crate::config::{ModuleConfig, Trigger};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bypass {
+    Route,
+    NoContentType,
+    AmbiguousHeader,
+    MediaType,
+    Charset,
+    ContentEncoding,
+    Signed,
+    Idempotency,
+    BadContentLength,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Eligible {
+    /// Declared `content-length`, if any.
+    pub declared_len: Option<u64>,
+    /// A `content-encoding` header is present (only reachable for the encoding trigger).
+    pub encoded: bool,
+    /// Per-source cap key (`x-envoy-external-address` [VERIFY-BUILD]).
+    pub source: String,
+}
+
+fn is(name: &[u8], want: &str) -> bool {
+    name.eq_ignore_ascii_case(want.as_bytes())
+}
+
+/// Signed-request headers (§5.3 rule 8).
+pub fn is_signed_header(name: &[u8], value: &[u8]) -> bool {
+    if is(name, "signature")
+        || is(name, "signature-input")
+        || is(name, "content-digest")
+        || is(name, "digest")
+        || is(name, "content-md5")
+        || is(name, "x-amz-content-sha256")
+    {
+        return true;
+    }
+    if name.len() > 10 && name.get(name.len().saturating_sub(10)..).is_some_and(|t| t.eq_ignore_ascii_case(b"-signature")) {
+        return true;
+    }
+    is(name, "authorization") && value.get(..9).is_some_and(|p| p.eq_ignore_ascii_case(b"AWS4-HMAC"))
+}
+
+fn media_ok(value: &[u8], cfg: &ModuleConfig) -> Result<(), Bypass> {
+    let text = std::str::from_utf8(value).map_err(|_| Bypass::MediaType)?;
+    let mut parts = text.split(';');
+    let media = parts.next().unwrap_or("").trim().to_ascii_lowercase();
+    if !cfg.media_types.iter().any(|m| m.eq_ignore_ascii_case(&media)) {
+        return Err(Bypass::MediaType);
+    }
+    for param in parts {
+        let Some((name, raw)) = param.split_once('=') else { continue };
+        if name.trim().eq_ignore_ascii_case("charset") && !raw.trim().trim_matches('"').eq_ignore_ascii_case("utf-8") {
+            return Err(Bypass::Charset);
+        }
+    }
+    Ok(())
+}
+
+fn parse_length(value: &[u8]) -> Option<u64> {
+    let text = std::str::from_utf8(value).ok()?.trim();
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<u64>().ok()
+}
+
+pub fn analyze(pairs: &[(Vec<u8>, Vec<u8>)], cfg: &ModuleConfig) -> Result<Eligible, Bypass> {
+    let mut path: Option<&[u8]> = None;
+    let mut method: Option<&[u8]> = None;
+    let mut content_types: Vec<&[u8]> = Vec::new();
+    let mut lengths: Vec<&[u8]> = Vec::new();
+    let (mut encoded, mut signed, mut idempotent) = (false, false, false);
+    let mut source: Option<&[u8]> = None;
+    for (k, v) in pairs {
+        let (k, v) = (k.as_slice(), v.as_slice());
+        if is(k, ":path") {
+            path = Some(v);
+        } else if is(k, ":method") {
+            method = Some(v);
+        } else if is(k, "content-type") {
+            content_types.push(v);
+        } else if is(k, "content-length") {
+            lengths.push(v);
+        } else if is(k, "content-encoding") {
+            encoded = true;
+        } else if is(k, "idempotency-key") || is(k, "x-idempotency-key") {
+            idempotent = true;
+        } else if is(k, "x-envoy-external-address") {
+            source = Some(v);
+        }
+        if is_signed_header(k, v) {
+            signed = true;
+        }
+    }
+    let path_only = path.and_then(|p| p.split(|b| *b == b'?').next());
+    if path_only != Some(cfg.path.as_bytes()) || method != Some(cfg.method.as_bytes()) {
+        return Err(Bypass::Route);
+    }
+    let content_type = match content_types.as_slice() {
+        [] => return Err(Bypass::NoContentType),
+        [one] => *one,
+        _ => return Err(Bypass::AmbiguousHeader),
+    };
+    media_ok(content_type, cfg)?;
+    // content-encoding: a bypass, unless it is exactly what this graft rejects
+    if encoded && !matches!(cfg.trigger, Some(Trigger::UnsupportedContentEncoding)) {
+        return Err(Bypass::ContentEncoding);
+    }
+    if signed {
+        return Err(Bypass::Signed);
+    }
+    if idempotent && !cfg.idempotency_post_parse {
+        return Err(Bypass::Idempotency);
+    }
+    let declared_len = match lengths.as_slice() {
+        [] => None,
+        [one] => Some(parse_length(one).ok_or(Bypass::BadContentLength)?),
+        _ => return Err(Bypass::AmbiguousHeader),
+    };
+    let source = source
+        .map(|s| String::from_utf8_lossy(s).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string());
+    Ok(Eligible { declared_len, encoded, source })
+}

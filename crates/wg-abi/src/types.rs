@@ -113,9 +113,39 @@ pub fn parse_header_pairs(data: &[u8]) -> Option<HeaderPairs> {
     Some(pairs)
 }
 
+/// Encode a header map in the host's serialized form (the inverse of `parse_header_pairs`).
+/// Lengths are `u32`; a header too large for that is dropped rather than truncated.
+pub fn serialize_header_pairs(pairs: &[(&str, &str)]) -> Vec<u8> {
+    let usable: Vec<&(&str, &str)> = pairs
+        .iter()
+        .filter(|(k, v)| u32::try_from(k.len()).is_ok() && u32::try_from(v.len()).is_ok())
+        .collect();
+    let mut out = u32::try_from(usable.len()).unwrap_or(0).to_le_bytes().to_vec();
+    for (k, v) in &usable {
+        out.extend_from_slice(&u32::try_from(k.len()).unwrap_or(0).to_le_bytes());
+        out.extend_from_slice(&u32::try_from(v.len()).unwrap_or(0).to_le_bytes());
+    }
+    for (k, v) in &usable {
+        out.extend_from_slice(k.as_bytes());
+        out.push(0);
+        out.extend_from_slice(v.as_bytes());
+        out.push(0);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serialize_round_trips_through_the_parser() {
+        let pairs = [("content-type", "application/problem+json"), ("x-wiregraft-action", "block"), ("empty", "")];
+        let decoded = parse_header_pairs(&serialize_header_pairs(&pairs)).unwrap();
+        let want: Vec<(Vec<u8>, Vec<u8>)> = pairs.iter().map(|(k, v)| (k.as_bytes().to_vec(), v.as_bytes().to_vec())).collect();
+        assert_eq!(decoded, want);
+        assert_eq!(parse_header_pairs(&serialize_header_pairs(&[])).unwrap(), vec![]);
+    }
 
     fn serialize(pairs: &[(&str, &str)]) -> Vec<u8> {
         let mut out = (pairs.len() as u32).to_le_bytes().to_vec();

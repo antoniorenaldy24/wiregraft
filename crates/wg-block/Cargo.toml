@@ -1,0 +1,23 @@
+[package]
+name = "wg-block"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-block.wasm: Proxy-Wasm Block interpreter (A1 syntax triggers, A2 with a signed amendment) on the raw ABI."
+
+[lib]
+# cdylib: the Wasm module (wasm32-unknown-unknown). rlib: host-model tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+graft-ir.workspace = true
+tokenizer.workspace = true
+# `local-reply` adds proxy_send_local_response, which only this module may import.
+wg-abi = { workspace = true, features = ["local-reply"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
+base64 = "0.22"

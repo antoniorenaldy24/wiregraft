@@ -1728,6 +1728,19 @@ name = "wg-abi"
 version = "0.1.0"
 
 [[package]]
+name = "wg-block"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ed25519-dalek",
+ "graft-ir",
+ "proptest",
+ "serde_json",
+ "tokenizer",
+ "wg-abi",
+]
+
+[[package]]
 name = "wg-normalize"
 version = "0.1.0"
 dependencies = [

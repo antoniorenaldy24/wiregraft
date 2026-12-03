@@ -1,10 +1,16 @@
-[package]
+﻿[package]
 name = "wg-abi"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
 description = "Raw Proxy-Wasm ABI 0.2.1 for WireGraft (D-13 = R): the only crate allowed `unsafe`, wasm32 only."
+
+[features]
+default = []
+# proxy_send_local_response, for wg-block only. Kept out of hostcalls.rs so the wg-normalize and
+# wg-passthrough import allowlists cannot change: an import that is declared but never called is not linked.
+local-reply = []
 
 # No dependencies. On non-wasm targets only the platform-neutral types and parsers compile.
 [dependencies]

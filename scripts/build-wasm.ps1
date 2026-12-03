@@ -25,12 +25,18 @@ $normalizeImports = @(
     "proxy_replace_header_map_value", "proxy_set_buffer_bytes"
 )
 $passthroughImports = @("proxy_define_metric", "proxy_increment_metric", "proxy_log")
+# wg-block: no body write, no header edits, plus the local reply (the only module allowed to import it).
+$blockImports = @(
+    "proxy_define_metric", "proxy_get_buffer_bytes", "proxy_get_current_time_nanoseconds", "proxy_get_header_map_pairs",
+    "proxy_get_header_map_value", "proxy_increment_metric", "proxy_log", "proxy_send_local_response"
+)
 $requiredExports = @(
     "memory", "_start", "proxy_abi_version_0_2_1", "proxy_on_memory_allocate", "proxy_on_context_create", "proxy_on_vm_start",
     "proxy_on_configure", "proxy_on_request_headers", "proxy_on_request_body", "proxy_on_request_trailers",
     "proxy_on_response_headers", "proxy_on_log", "proxy_on_done", "proxy_on_delete"
 )
 $forbiddenImports = @("proxy_send_local_response", "proxy_continue_stream", "proxy_http_call", "proxy_set_shared_data")
+$blockForbiddenImports = @("proxy_continue_stream", "proxy_http_call", "proxy_set_shared_data", "proxy_set_buffer_bytes", "proxy_replace_header_map_value", "proxy_add_header_map_value", "proxy_remove_header_map_value")
 # Features assumed for the pinned V8 [VERIFY-BUILD]: Wasm 2.0 (bulk memory, reference types, sign extension, saturating
 # float-to-int, multi-value, mutable globals, SIMD). Not -C target-cpu=mvp.
 $validateFeatures = "wasm2"
@@ -40,7 +46,8 @@ $panicPattern = "panicking|unwrap_failed|expect_failed|handle_alloc_error|capaci
 
 $modules = @(
     @{ Name = "wg-normalize";   Crate = "wg-normalize";   File = "wg_normalize.wasm";   Imports = $normalizeImports },
-    @{ Name = "wg-passthrough"; Crate = "wg-passthrough"; File = "wg_passthrough.wasm"; Imports = $passthroughImports }
+    @{ Name = "wg-passthrough"; Crate = "wg-passthrough"; File = "wg_passthrough.wasm"; Imports = $passthroughImports },
+    @{ Name = "wg-block";       Crate = "wg-block";       File = "wg_block.wasm";       Imports = $blockImports; Forbidden = $blockForbiddenImports }
 )
 
 function Get-Sha256([string]$path) { (Get-FileHash -Algorithm SHA256 -Path $path).Hash.ToLower() }
@@ -94,7 +101,8 @@ foreach ($m in $modules) {
     # import gate: exactly the allowlist
     $missing = @($m.Imports | Where-Object { $imports -notcontains $_ })
     $extra = @($imports | Where-Object { $m.Imports -notcontains $_ })
-    $forbidden = @($imports | Where-Object { $forbiddenImports -contains $_ })
+    $forbiddenForModule = if ($m.Forbidden) { $m.Forbidden } else { $forbiddenImports }
+    $forbidden = @($imports | Where-Object { $forbiddenForModule -contains $_ })
     if ($missing.Count -or $extra.Count -or $forbidden.Count -or $otherImports.Count) {
         Write-Host "  FAIL import gate: missing=[$($missing -join ',')] extra=[$($extra -join ',')] forbidden=[$($forbidden -join ',')] non-proxy=$($otherImports.Count)"
         $failed = $true
