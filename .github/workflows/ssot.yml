@@ -12,13 +12,16 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          # check-spec-first compares the first commits of specs and implementations.
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/wiregraft-oncall-crew
           path: wiregraft-oncall-crew
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python -m pip install "jsonschema[format]>=4.18"
+      - run: python -m pip install "jsonschema[format]>=4.18" "pyyaml>=6"
       - name: check-ssot-split
         run: python scripts/ssot-split.py --crew-root wiregraft-oncall-crew --check
       - name: check-schemas
@@ -30,8 +33,13 @@ jobs:
           total=$(cat .kiro/steering/product.md .kiro/steering/tech.md | wc -l)
           test "$total" -le 150 || { echo "product.md + tech.md = $total lines"; exit 1; }
           for f in .kiro/steering/*.md ops/.kiro/steering/*.md; do test $(wc -l < "$f") -le 120 || { echo "$f too long"; exit 1; }; done
-      - name: kiro dir committed and not ignored
-        run: |
-          test -d .kiro/steering && test -d .kiro/specs
-          ! git check-ignore -q .kiro/steering/product.md
-          ! git check-ignore -q ops/.kiro/steering/incident.md
+      - name: check-kiro-dir
+        run: python scripts/check-kiro-dir.py
+      - name: check-spec-first
+        run: python scripts/check-spec-first.py
+      - name: check-kiro-config (hooks, permissions, agent, MCP template, Power, steering frontmatter)
+        run: python scripts/check-kiro-config.py
+      - name: sandbox OpenAPI document matches the verifier fixture bytes
+        run: python scripts/gen-sandbox-openapi.py --check
+      - name: GO-15 reference-model properties (REQ-B-01, REQ-C-01)
+        run: python scripts/pbt-reference/properties.py --cases 300

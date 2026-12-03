@@ -1,0 +1,22 @@
+# Rust checks for the kiro-integration spec: wg-gate, wg-mcp, the controller they talk to, and the
+# GO-15 reference-model differentials in graft-ir and tokenizer (REQ-K-03, REQ-K-02, REQ-K-08).
+# [VERIFY-BUILD]: so far these crates are built and tested on Windows only; this is the first Linux run.
+name: kiro-rust
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      WG_REQUIRE_PYTHON: "1"
+      WG_PYTHON: python
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - name: test (differentials need Python)
+        run: cargo test -p graft-ir -p tokenizer -p wg-controller -p wg-gate -p wg-mcp
+      - name: clippy (wg-gate, wg-mcp)
+        run: cargo clippy -p wg-gate -p wg-mcp --lib --bins --tests -- -D warnings

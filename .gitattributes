@@ -7,5 +7,7 @@
 *.yaml text eol=lf
 Makefile text eol=lf
 *.mk text eol=lf
+# OpenAPI documents are found by the SHA-256 of their bytes: never convert them.
+ops/openapi/*.json -text
 *.wasm binary
 *.png binary

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "wiregraft": {
+      "command": "@OPS_DIR@/bin/wg-mcp",
+      "args": [
+        "--api-url", "@API_URL@",
+        "--token-file", "@TOKEN_FILE@",
+        "--ops-root", "@OPS_DIR@"
+      ],
+      "env": {},
+      "disabled": false,
+      "autoApprove": [],
+      "disabledTools": []
+    }
+  }
+}

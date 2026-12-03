@@ -3,12 +3,16 @@ target/
 dist/
 node_modules/
 __pycache__/
+.hypothesis/
 
 # Secrets: never commit (CI secret scan also enforces this)
 .env
 .env.*
 *.pem
 *.key
+
+# Binaries installed into the ops workspace by ops/hardening/setup-kiro-ops.sh (root-owned there)
+/ops/bin/
 
 # OS noise
 .DS_Store

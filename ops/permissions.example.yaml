@@ -1,13 +1,50 @@
-# Kiro Permissions for the ops/ incident workspace (SSOT §10.2, REQ-K-05).
-# Illustrative: field names are [VERIFY-BUILD]. Confirm against the Kiro Permissions UI/schema
-# before relying on it, then record the evidence in KIRO-MAP.md and tests T-PM1..T-PM3.
-tools:
-  shell: deny
-  fs_read: allow
-  fs_write:
-    allow: ["ops/.kiro/specs/grafts/**", "ops/grafts/ir/**"]
-    default: deny
-  mcp:
-    "wiregraft/*": allow
-    "wiregraft/graft_activate_observe": ask
-  web_fetch: deny
+# Kiro Permissions for the kiro-ops user, workspace ops/ (REQ-K-05, design §10.2).
+#
+# Installed root-owned (0644) as ~kiro-ops/.kiro/settings/permissions.yaml by
+# ops/hardening/setup-kiro-ops.sh. Kiro always denies agent writes to ~/.kiro/settings/, and the
+# file is root-owned, so the agent cannot change it (T-P4).
+#
+# Syntax: rules of capability / match / exclude / effect. Evaluation is deny > ask > allow across
+# all scopes. The same rules are in ops/.kiro/agents/incident.json (agent scope).
+# File patterns are workspace-relative, and the kiro-ops workspace is ops/ (§10.1), so the design's
+# "ops/.kiro/specs/grafts/**" and "ops/grafts/ir/**" are written here without the "ops/" prefix.
+# Format [VERIFY-BUILD] until GO-11. Checked by scripts/check-kiro-config.py (T-PM1..T-PM3 model).
+rules:
+  # T-PM1: no shell at all (hook 03-protect-shell blocks it too).
+  - capability: shell
+    effect: deny
+
+  # No network tools; per-UID egress is limited to wg-api anyway (T-P5).
+  - capability: web_fetch
+    effect: deny
+  - capability: web_search
+    effect: deny
+  - capability: subagent
+    effect: deny
+
+  # Read the workspace, never secrets or the D1 token file.
+  - capability: fs_read
+    match: ["./**"]
+    effect: allow
+  - capability: fs_read
+    match: ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "~/.ssh/**", "~/.config/wiregraft/**"]
+    effect: deny
+
+  # T-PM2: writes only under the two graft directories (hook 03-protect-write checks the same).
+  - capability: fs_write
+    match: [".kiro/specs/grafts/**", "grafts/ir/**"]
+    effect: allow
+  - capability: fs_write
+    exclude: [".kiro/specs/grafts/**", "grafts/ir/**"]
+    effect: deny
+
+  # MCP: the wiregraft server only; T-PM3: the dry-run request always prompts.
+  - capability: mcp
+    match: ["wiregraft/*"]
+    effect: allow
+  - capability: mcp
+    match: ["wiregraft/graft_activate_observe"]
+    effect: ask
+  - capability: mcp
+    exclude: ["wiregraft/*"]
+    effect: deny

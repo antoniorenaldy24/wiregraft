@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "wiregraft": {
+      "type": "stdio",
+      "command": "wg-mcp",
+      "args": [
+        "--api-url", "https://wg-api.example.internal",
+        "--token-file", "/home/kiro-ops/.config/wiregraft/d1-token",
+        "--ops-root", "/srv/wiregraft/ops"
+      ]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "wiregraft",
+  "version": "0.1.0",
+  "description": "WireGraft incident workflow for Kiro: propose a pre-certified Envoy graft IR for an API broken by a client you cannot roll back, check its computed tier, request certification and an observe-only dry run. No tool enforces, approves, signs or revokes.",
+  "author": { "name": "WireGraft" },
+  "keywords": ["wiregraft", "envoy", "proxy-wasm", "incident-response", "api-compatibility", "mcp", "graft"]
+}

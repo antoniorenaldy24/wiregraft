@@ -1073,15 +1073,11 @@ impl Controller {
         }
     }
 
-    fn promotion_step(&mut self, gid: &str, now_ms: u64) {
-        let Some(rec) = self.grafts.get(gid) else { return };
-        if rec.state != GraftState::Observing || rec.promotion.is_some() {
-            return;
-        }
-        let Some(w) = rec.window.clone() else { return };
-        let n = self.cfg.stat_names.clone();
+    /// Counts of the dry-run window `w` of `rec`: latched totals minus the window's baseline.
+    fn window_counts(&self, rec: &GraftRecord, w: &ObserveWindow, now_ms: u64) -> WindowCounts {
+        let n = &self.cfg.stat_names;
         let d = |name: &str| self.scraper.total(name).saturating_sub(w.baseline.get(name).copied().unwrap_or(0));
-        let counts = WindowCounts {
+        WindowCounts {
             window_s: now_ms.saturating_sub(w.start_ms) / 1000,
             requests_seen: d(&n.requests_seen),
             would_act_decided: d(&n.would_act_decided),
@@ -1091,7 +1087,16 @@ impl Controller {
             aborted: d(&n.aborted),
             healthy_per_scope: rec.cert.media_types.iter().map(|mt| (rec.cert.method.clone(), mt.clone(), d(&n.healthy(&rec.cert.method, mt)))).collect(),
             distinct_client_sources: Some(self.tap.distinct_sources()),
-        };
+        }
+    }
+
+    fn promotion_step(&mut self, gid: &str, now_ms: u64) {
+        let Some(rec) = self.grafts.get(gid) else { return };
+        if rec.state != GraftState::Observing || rec.promotion.is_some() {
+            return;
+        }
+        let Some(w) = rec.window.clone() else { return };
+        let counts = self.window_counts(rec, &w, now_ms);
         let cert_sha = rec.cert.cert_sha256.clone();
         let room = rec.room_session.clone();
         let decision = promotion::evaluate(&counts, self.profile, &cert_sha, &utc_ms(now_ms));
@@ -1565,6 +1570,42 @@ impl Controller {
         })
     }
 
+    /// `d1/status` (MCP `graft_status`): the public view plus the IR hash (so the agent side can bind
+    /// a local IR file to this graft), the current dry-run counts and the last ledger entries.
+    pub fn d1_status_view(&self, r: &GraftRecord, now_ms: u64) -> Value {
+        let mut v = self.graft_view(r);
+        v["semantic_ir_sha256"] = json!(graft_ir::semantic_ir_sha256(&r.ir).ok());
+        v["dry_run"] = match (&r.window, r.state) {
+            (Some(w), GraftState::Observing) => {
+                let c = self.window_counts(r, w, now_ms);
+                json!({
+                    "window_s": c.window_s,
+                    "requests_seen": c.requests_seen,
+                    "would_act_decided": c.would_act_decided,
+                    "vetoes": c.vetoes,
+                    "accepted_not_acted": c.accepted_not_acted,
+                    "undetermined": c.undetermined,
+                    "aborted": c.aborted,
+                    "promotion_ready": r.promotion.is_some(),
+                    "note": "The dry run shows no harm; it does not show efficacy.",
+                })
+            }
+            _ => Value::Null,
+        };
+        let mut tail: Vec<Value> = self
+            .ledger
+            .entries()
+            .iter()
+            .rev()
+            .filter(|e| e.graft_id.as_deref() == Some(r.graft_id.as_str()))
+            .take(5)
+            .map(|e| json!({"seq": e.seq, "ts": e.ts, "transition": e.transition, "hash": e.hash}))
+            .collect();
+        tail.reverse();
+        v["ledger_tail"] = Value::Array(tail);
+        v
+    }
+
     fn cert_by_sha(&self, sha: &str) -> Option<Value> {
         for r in self.grafts.values() {
             if r.cert.cert_sha256 == sha {
@@ -1653,7 +1694,7 @@ impl Controller {
             }
             Op::Status { graft_id } => {
                 need(IdentityKind::D1)?;
-                self.grafts.get(&graft_id).map(|r| (200, self.graft_view(r))).ok_or_else(|| other::not_found("no such graft"))
+                self.grafts.get(&graft_id).map(|r| (200, self.d1_status_view(r, now_ms))).ok_or_else(|| other::not_found("no such graft"))
             }
         }
     }

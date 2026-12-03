@@ -247,6 +247,20 @@ fn the_agent_tools_verify_and_activate_observe() {
     r.run(200, 10);
     let (_, v) = call(&mut a, &mut r, &at("/api/v1/d1/status", json!({"graft_id": CATALOG_GRAFT_ID})));
     assert_eq!(v["state"], "observing");
+    // Status binds the graft to its IR and carries the dry-run counts and the ledger tail (§10.6).
+    let ir = graft_ir::from_value(&fixtures::normalize_ir(CATALOG_GRAFT_ID, &["/limit"])).expect("ir");
+    assert_eq!(v["semantic_ir_sha256"], json!(graft_ir::semantic_ir_sha256(&ir).expect("sha")));
+    r.traffic(3, 10, 3, 0, 0);
+    let (_, v) = call(&mut a, &mut r, &at("/api/v1/d1/status", json!({"graft_id": CATALOG_GRAFT_ID})));
+    assert!(v["dry_run"]["requests_seen"].as_u64().unwrap_or(0) > 0, "{v}");
+    assert_eq!(v["dry_run"]["vetoes"], 0);
+    let tail: Vec<&str> = v["ledger_tail"].as_array().expect("tail").iter().filter_map(|e| e["transition"].as_str()).collect();
+    assert_eq!(tail.first().copied(), Some("CERTIFY"), "{tail:?}");
+    assert!(tail.contains(&"OBSERVE_START"), "{tail:?}");
+    assert!(v["ledger_tail"].as_array().is_some_and(|t| t.len() <= 5 && t.iter().all(|e| e["hash"].as_str().is_some_and(|h| h.len() == 64))));
+    // The public view does not carry the D1 extras.
+    let (_, pv) = call(&mut a, &mut r, &HttpRequest::new("GET", &format!("/api/v1/grafts/{CATALOG_GRAFT_ID}"), "8.8.8.8"));
+    assert!(pv.get("ledger_tail").is_none() && pv.get("dry_run").is_none());
     // The agent cannot approve its own graft's A2 or reach any key: the D1 endpoints have no such op.
     assert!(!ENDPOINTS.iter().any(|(_, p)| p.contains("d1/approve") || p.contains("sign")));
 }

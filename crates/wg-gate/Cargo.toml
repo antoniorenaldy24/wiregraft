@@ -1,0 +1,29 @@
+[package]
+name = "wg-gate"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-gate: Layer 1 PreToolUse hook gate for the ops/ Kiro workspace (advisory). Exit 0 allows, exit 2 blocks."
+
+[lib]
+name = "wg_gate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wg-gate"
+path = "src/main.rs"
+
+[dependencies]
+# The same tier() the controller re-derives (REQ-C-01.4).
+graft-ir.workspace = true
+# Route schema oracle (RouteSchema implements graft_ir::SchemaOracle), as in wg-controller.
+wg-verifier.workspace = true
+# The approver registry parser and the revoked-approver filter, as in wg-controller.
+wg-controller.workspace = true
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
+base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }

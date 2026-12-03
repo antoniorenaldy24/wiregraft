@@ -1,6 +1,6 @@
 ﻿[workspace]
 resolver = "2"
-members = ["crates/graft-ir", "crates/tokenizer", "crates/wg-abi", "crates/wg-passthrough", "crates/wg-normalize", "crates/wg-block", "crates/wg-verifier", "crates/wg-controller"]
+members = ["crates/graft-ir", "crates/tokenizer", "crates/wg-abi", "crates/wg-passthrough", "crates/wg-normalize", "crates/wg-block", "crates/wg-verifier", "crates/wg-controller", "crates/wg-gate", "crates/wg-mcp"]
 # The Wasm spike has its own workspace and release profile; keep it separate.
 # crates/tokenizer/fuzz is a standalone cargo-fuzz package (nightly).
 exclude = ["spike/go14/wasm", "crates/tokenizer/fuzz"]
@@ -12,6 +12,8 @@ graft-ir = { path = "crates/graft-ir" }
 tokenizer = { path = "crates/tokenizer" }
 wg-abi = { path = "crates/wg-abi" }
 wg-verifier = { path = "crates/wg-verifier" }
+wg-controller = { path = "crates/wg-controller" }
+wg-gate = { path = "crates/wg-gate" }
 
 # Build profile for the Wasm interpreters (design §7.7). Strip afterwards with `wasm-tools strip`
 # (scripts/build-wasm.ps1 records both hashes). No `-C target-cpu=mvp`.

@@ -1,0 +1,28 @@
+[package]
+name = "wg-mcp"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-mcp: the `wiregraft` MCP server (stdio) for the ops/ Kiro workspace. Five tools; no enforce, approve, sign or revoke."
+
+[lib]
+name = "wg_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wg-mcp"
+path = "src/main.rs"
+
+[dependencies]
+graft-ir.workspace = true
+# Ops layout, path confinement and the local tier() run, shared with the hook gate.
+wg-gate.workspace = true
+serde_json = "1"
+# HTTPS client to wg-api (rustls + ring, webpki roots). No other network access.
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[dev-dependencies]
+wg-controller.workspace = true
+wg-verifier.workspace = true
+base64 = "0.22"

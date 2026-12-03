@@ -1,0 +1,29 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "01-gate-activate",
+      "trigger": "PreToolUse",
+      "matcher": "@wiregraft/graft_activate_observe",
+      "action": { "type": "command", "command": "bin/wg-gate --mode activate" }
+    },
+    {
+      "name": "02-gate-activate-id",
+      "trigger": "PreToolUse",
+      "matcher": "^mcp_(power[-_]wiregraft[-_])?wiregraft_graft_activate_observe$",
+      "action": { "type": "command", "command": "bin/wg-gate --mode activate" }
+    },
+    {
+      "name": "03-protect-write",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": { "type": "command", "command": "bin/wg-gate --mode protect-write" }
+    },
+    {
+      "name": "03-protect-shell",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": { "type": "command", "command": "bin/wg-gate --mode protect-shell" }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "incident",
+  "description": "WireGraft incident agent for the ops/ workspace: reads typed incident features, proposes a graft IR through the wiregraft MCP tools, and requests certification and an observe-only dry run. No shell, no web, writes only under .kiro/specs/grafts/ and grafts/ir/.",
+  "prompt": "You assist an on-call human during an API incident. Follow the always-included steering file .kiro/steering/incident.md. The tier is computed by tier(), never by you; report it verbatim. Never call graft_activate_observe for a REFUSE tier. There is no tool to enforce, approve, sign or revoke.",
+  "tools": ["read", "write", "@wiregraft"],
+  "includeMcpJson": true,
+  "resources": ["file://.kiro/steering/incident.md"],
+  "permissions": {
+    "rules": [
+      { "capability": "shell", "effect": "deny" },
+      { "capability": "web_fetch", "effect": "deny" },
+      { "capability": "web_search", "effect": "deny" },
+      { "capability": "subagent", "effect": "deny" },
+      { "capability": "fs_read", "match": ["./**"], "effect": "allow" },
+      { "capability": "fs_read", "match": ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "~/.ssh/**", "~/.config/wiregraft/**"], "effect": "deny" },
+      { "capability": "fs_write", "match": [".kiro/specs/grafts/**", "grafts/ir/**"], "effect": "allow" },
+      { "capability": "fs_write", "exclude": [".kiro/specs/grafts/**", "grafts/ir/**"], "effect": "deny" },
+      { "capability": "mcp", "match": ["wiregraft/*"], "effect": "allow" },
+      { "capability": "mcp", "match": ["wiregraft/graft_activate_observe"], "effect": "ask" },
+      { "capability": "mcp", "exclude": ["wiregraft/*"], "effect": "deny" }
+    ]
+  }
+}
