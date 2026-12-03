@@ -1,0 +1,35 @@
+﻿[package]
+name = "graft-ir"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "WireGraft graft IR: strict loader, JCS hash, tier() function (pure, deterministic)."
+build = "build.rs"
+
+[features]
+default = []
+# COULD (design §5.3): admit `bool_from_lexical` into the Normalize table.
+bool-from-lexical = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+# Verification only (no signing, no RNG) for keyed schema amendments (REQ-A-02).
+ed25519-dalek = { version = "2", default-features = false }
+# Used by the generated types for `pattern` constraints.
+regress = "0.10"
+
+[build-dependencies]
+typify = "0.10"
+schemars = "0.8"
+serde_json = "1"
+syn = "2"
+prettyplease = "0.2"
+
+[dev-dependencies]
+proptest = "1"
+jsonschema = { version = "0.30", default-features = false }
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }

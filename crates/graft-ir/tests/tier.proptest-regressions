@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4ba2b09e8700076631fb179b039fb1c33a89f627fda60c29b9083b993bf2f5ee # shrinks to (v, _t) = (Object {"action": String("NORMALIZE"), "graft_id": String("graft-00000000-000"), "ir_version": String("wiregraft.ir.v2"), "media_types": Array [String("application/vnd.api+json"), String("application/x-ndjson")], "openapi_spec_sha256": String("00a0a0aa0a0a0000aaa0aa0a000000000a0a00aaa0000aaaaaa00a0aaaaa0aaa"), "policy": Object {"content_encoding": String("PASSTHROUGH"), "max_spans": Number(1), "overflow": String("PASSTHROUGH"), "signed_requests": String("PASSTHROUGH"), "ttl_seconds": Number(60)}, "route_scope": Object {"method": String("GET"), "path": String("/a")}, "transforms": Array [Object {"json_pointer": String("/a"), "op": String("int_from_lexical")}]}, Normalize), edits = [(9474441133173149290, Set(Number(2.0)))]

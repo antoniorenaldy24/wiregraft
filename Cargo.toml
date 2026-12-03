@@ -1,0 +1,10 @@
+﻿[workspace]
+resolver = "2"
+members = ["crates/graft-ir"]
+# The Wasm spike has its own workspace and release profile; keep it separate.
+exclude = ["spike/go14/wasm"]
+
+# One graft-ir for every consumer (wg-gate, wg-api, verifier, controller):
+# depend on it with `graft-ir.workspace = true`. CI asserts one version in Cargo.lock.
+[workspace.dependencies]
+graft-ir = { path = "crates/graft-ir" }

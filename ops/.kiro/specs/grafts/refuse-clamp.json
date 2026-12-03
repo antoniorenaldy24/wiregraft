@@ -1,0 +1,16 @@
+{
+  "ir_version": "wiregraft.ir.v2",
+  "graft_id": "graft-20261202-003",
+  "route_scope": { "method": "POST", "path": "/api/v1/items" },
+  "openapi_spec_sha256": "abb56b9d2e07a3d910fbf8fac7ab427ad0c64914a9e4914c2fe5518a46dd9f1e",
+  "media_types": ["application/json"],
+  "action": "NORMALIZE",
+  "transforms": [{ "op": "clamp_to_range", "json_pointer": "/limit", "min": 1, "max": 100 }],
+  "policy": {
+    "overflow": "PASSTHROUGH",
+    "content_encoding": "PASSTHROUGH",
+    "signed_requests": "PASSTHROUGH",
+    "max_spans": 16,
+    "ttl_seconds": 86400
+  }
+}
