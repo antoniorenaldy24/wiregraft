@@ -1,0 +1,57 @@
+# GO-14 spike stack. Run from the repo root:
+#   docker compose -f spike\go14\docker-compose.yml up -d --build
+# All Unix sockets and ECDS files live in the named volume wg-run (Linux side only).
+# Bind mounts are regular files only: .wasm modules (read-only), test scripts, deploy/ helpers.
+name: go14
+
+services:
+  renderer:
+    build: ./tools
+    image: go14-tools
+    volumes:
+      - wg-run:/run/wg
+      - ../../deploy:/deploy:ro
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p /run/wg/ecds /run/wg/tap
+        python /deploy/render_envoy.py --role graft --spike --out /run/wg/envoy.yaml
+        python /deploy/render_ecds.py --out /run/wg/ecds/wg.graft.slot1.yaml --module wg-passthrough --version go14-init
+        chmod -R a+rwX /run/wg
+        ls -la /run/wg /run/wg/ecds
+
+  echo:
+    build: ./echo
+    image: go14-echo
+    ports:
+      - "127.0.0.1:18081:8081"
+      - "127.0.0.1:18082:8082"
+
+  envoy:
+    image: "${ENVOY_IMAGE:?run python spike/go14/pin_envoy.py}"
+    command: ["-c", "/run/wg/envoy.yaml", "--concurrency", "2", "--log-level", "info", "--component-log-level", "wasm:debug"]
+    volumes:
+      - wg-run:/run/wg
+      - ./wasm/out:/etc/wg/modules:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      renderer:
+        condition: service_completed_successfully
+      echo:
+        condition: service_started
+
+  tools:
+    build: ./tools
+    image: go14-tools
+    command: ["sleep", "infinity"]
+    volumes:
+      - wg-run:/run/wg
+      - ./:/spike:ro
+      - ../../deploy:/deploy:ro
+    depends_on:
+      - envoy
+
+volumes:
+  wg-run:

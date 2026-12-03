@@ -1,0 +1,55 @@
+{
+  "step": "S2",
+  "title": "Per-route enable of the ECDS Wasm slot (I-6 counters)",
+  "result": "PASS",
+  "note": "graft ran on guarded route only: guarded=True, unguarded_clean=True, counter_delta=3/3",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:22Z",
+  "finished_utc": "2026-12-03T07:52:25Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "swap": {
+      "version": "go14-1796284343101",
+      "module": "go14-probe",
+      "mode": "s2",
+      "tag": "v1",
+      "allow_stop": "true",
+      "write_s": 0.283,
+      "config_dump_s": 0.177,
+      "in_config_dump": true
+    },
+    "guarded_requests": 3,
+    "guarded_ran_headers": [
+      [
+        "1"
+      ],
+      [
+        "1"
+      ],
+      [
+        "1"
+      ]
+    ],
+    "unguarded": [
+      {
+        "case": "POST /other (default route)",
+        "status": 200,
+        "x-go14-ran": null
+      },
+      {
+        "case": "GET /api/v1/items (method mismatch)",
+        "status": 200,
+        "x-go14-ran": null
+      },
+      {
+        "case": "POST /api/v1/items/ (trailing slash, not exact)",
+        "status": 200,
+        "x-go14-ran": null
+      }
+    ],
+    "s2_runs_before": 1,
+    "s2_runs_after": 4,
+    "s2_runs_delta": 3
+  }
+}

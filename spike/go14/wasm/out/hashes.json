@@ -1,0 +1,24 @@
+﻿{
+    "built_utc":  "2026-12-03T07:15:24Z",
+    "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "modules":  {
+                    "go14-probe":  {
+                                       "unstripped_sha256":  "cdb029e1449fb30e6cd37a5a6d2d724573a4f59187807b02f027606654fbeed6",
+                                       "stripped_sha256":  "974ff8d3355aec1453bc553d321be622b5d630cb9070457227d6b0da5adea5fc",
+                                       "unstripped_bytes":  296546,
+                                       "stripped_bytes":  161086,
+                                       "abi_exports":  [
+                                                           "proxy_abi_version_0_2_1"
+                                                       ]
+                                   },
+                    "wg-passthrough":  {
+                                           "unstripped_sha256":  "94b18bb6968e9aa2c143601ea04f6972e90ddc683e3ff28b1859fdfe99f807a4",
+                                           "stripped_sha256":  "438aa01a7b5cd05716432ac134e008f37192e233e54b15af117f264eb1bcb469",
+                                           "unstripped_bytes":  207138,
+                                           "stripped_bytes":  112057,
+                                           "abi_exports":  [
+                                                               "proxy_abi_version_0_2_1"
+                                                           ]
+                                       }
+                }
+}

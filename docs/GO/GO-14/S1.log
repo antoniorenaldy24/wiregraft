@@ -1,0 +1,4 @@
+[14:52:22] ready (LIVE) = True
+[14:52:22] version string: b579d07d3ad7ee11d32b105e91a5a39ad24718d7/1.39.1/Clean/RELEASE/BoringSSL parsed=(1, 39, 1)
+[14:52:22] runtime guard envoy.reloadable_features.filter_manager_forward_added_data_on_continue = true
+[14:52:22] config_dump has slot=True tap=True

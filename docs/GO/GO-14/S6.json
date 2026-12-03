@@ -1,0 +1,121 @@
+{
+  "step": "S6",
+  "title": "ECDS swap (Option F) without restart; version visible in /config_dump",
+  "result": "PASS",
+  "note": "no_restart=True; behavior v1=True v2=True back=True; config_dump latency: passthrough (baseline)=0.171s, probe v1=0.168s, probe v2=0.177s, back to passthrough=0.168s",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:36Z",
+  "finished_utc": "2026-12-03T07:52:41Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "before": {
+      "hot_restart_version": "11.104",
+      "uptime_current_epoch_s": 18,
+      "uptime_all_epochs": "18s",
+      "restart_epoch": 0,
+      "envoy_pids_in_container": [
+        1
+      ],
+      "docker": {
+        "started_at": "2026-12-03T07:52:18.199445423Z",
+        "restart_count": "0",
+        "host_pid": "10873"
+      },
+      "top_raw": "SERVICE  #   UID    PID    PPID   C   STIME  TTY  TIME      CMD\nenvoy    1   statd  10873  10850  2   07:52  ?    00:00:00  envoy -c /run/wg/envoy.yaml --concurrency 2 --log-level info --component-log-level wasm:debug"
+    },
+    "swaps": [
+      {
+        "label": "passthrough (baseline)",
+        "swap": {
+          "version": "go14-1796284356856",
+          "module": "wg-passthrough",
+          "mode": null,
+          "tag": "",
+          "allow_stop": "true",
+          "write_s": 0.2,
+          "config_dump_s": 0.171,
+          "in_config_dump": true
+        },
+        "behavior_changed": true,
+        "behavior_after_s": 0.221,
+        "wg_on_configure_total": 4,
+        "go14_on_configure_total": 0
+      },
+      {
+        "label": "probe v1",
+        "swap": {
+          "version": "go14-1796284357784",
+          "module": "go14-probe",
+          "mode": "s2",
+          "tag": "v1",
+          "allow_stop": "true",
+          "write_s": 0.208,
+          "config_dump_s": 0.168,
+          "in_config_dump": true
+        },
+        "behavior_changed": true,
+        "behavior_after_s": 0.222,
+        "wg_on_configure_total": 0,
+        "go14_on_configure_total": 4
+      },
+      {
+        "label": "probe v2",
+        "swap": {
+          "version": "go14-1796284358709",
+          "module": "go14-probe",
+          "mode": "s2",
+          "tag": "v2",
+          "allow_stop": "true",
+          "write_s": 0.195,
+          "config_dump_s": 0.177,
+          "in_config_dump": true
+        },
+        "behavior_changed": true,
+        "behavior_after_s": 0.228,
+        "wg_on_configure_total": 0,
+        "go14_on_configure_total": 8
+      },
+      {
+        "label": "back to passthrough",
+        "swap": {
+          "version": "go14-1796284359641",
+          "module": "wg-passthrough",
+          "mode": null,
+          "tag": "",
+          "allow_stop": "true",
+          "write_s": 0.204,
+          "config_dump_s": 0.168,
+          "in_config_dump": true
+        },
+        "behavior_changed": true,
+        "behavior_after_s": 0.213,
+        "wg_on_configure_total": 4,
+        "go14_on_configure_total": 0
+      }
+    ],
+    "after": {
+      "hot_restart_version": "11.104",
+      "uptime_current_epoch_s": 22,
+      "uptime_all_epochs": "22s",
+      "restart_epoch": 0,
+      "envoy_pids_in_container": [
+        1
+      ],
+      "docker": {
+        "started_at": "2026-12-03T07:52:18.199445423Z",
+        "restart_count": "0",
+        "host_pid": "10873"
+      },
+      "top_raw": "SERVICE  #   UID    PID    PPID   C   STIME  TTY  TIME      CMD\nenvoy    1   statd  10873  10850  3   07:52  ?    00:00:00  envoy -c /run/wg/envoy.yaml --concurrency 2 --log-level info --component-log-level wasm:debug"
+    },
+    "no_restart": true,
+    "swap_latency_s": {
+      "passthrough (baseline)": 0.171,
+      "probe v1": 0.168,
+      "probe v2": 0.177,
+      "back to passthrough": 0.168
+    },
+    "note_option": "ECDS Option F (path_config_source + watched_directory, atomic rename in the same directory)"
+  }
+}

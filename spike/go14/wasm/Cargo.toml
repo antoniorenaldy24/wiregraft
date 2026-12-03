@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["wg-passthrough", "go14-probe"]
+
+# Spike crates sit outside crates/. Release profile follows the tech rules;
+# strip afterwards with `wasm-tools strip` (build.ps1) and record both hashes.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "none"

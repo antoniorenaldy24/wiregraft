@@ -1,0 +1,207 @@
+# deploy/envoy.yaml.tmpl  (design §7.2; REQ-E-02..REQ-E-07)
+# One template renders live, envoy-ref and envoy-graft (deploy/render_envoy.py).
+# Directives (whole-line):  #@if NAME / #@if !NAME / #@else / #@endif
+# Flags: spike, ecds_f, ecds_g.  Placeholders: double-brace KEY, filled by render_envoy.py.
+# Comments marked [VERIFY-BUILD] are confirmed by GO-14 steps.
+node:
+  id: wiregraft-envoy
+  cluster: wiregraft
+
+admin:
+  address:
+    pipe: { path: /run/wg/envoy-admin.sock, mode: 384 }   # 384 decimal = 0600 octal [VERIFY-BUILD]
+
+layered_runtime:
+  layers:
+    - name: static
+      static_layer:
+        envoy.reloadable_features.filter_manager_forward_added_data_on_continue: true
+    - name: admin
+      admin_layer: {}                       # lets the controller flip weighted clusters at retire
+
+#@if ecds_g
+# ECDS Option G (default): gRPC ECDS over a Unix socket.
+dynamic_resources:
+  ads_config:
+    api_type: GRPC
+    transport_api_version: V3
+    grpc_services:
+      - envoy_grpc: { cluster_name: wg_xds }
+#@endif
+
+static_resources:
+  listeners:
+    - name: ingress_http
+      address: { socket_address: { address: 0.0.0.0, port_value: {{LISTEN_PORT}} } }
+      per_connection_buffer_limit_bytes: 1048576   # >= MAX_BODY (demo 262144); Envoy's 1 MiB default
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress
+                codec_type: AUTO
+                use_remote_address: true
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                local_reply_config:
+                  mappers:
+                    - filter: { status_code_filter: { comparison: { op: GE, value: { default_value: 400, runtime_key: wg.local_reply_min } } } }
+                      headers_to_add:
+                        - header: { key: x-wiregraft-local, value: "1" }
+                route_config:
+                  name: local
+                  virtual_hosts:
+                    - name: app
+                      domains: ["*"]
+                      routes:
+                        - name: guarded_items_post
+                          match:
+                            path: "/api/v1/items"                  # exact path, never prefix
+                            headers: [ { name: ":method", string_match: { exact: "POST" } } ]
+                          route:
+                            timeout: 15s
+                            weighted_clusters:
+                              runtime_key_prefix: wg.retire.items_post
+                              clusters:
+                                - { name: backend_buggy, weight: 100 }
+                                - { name: backend_fixed, weight: 0 }
+                          typed_per_filter_config:
+                            wg.graft.slot1:
+                              "@type": type.googleapis.com/envoy.config.route.v3.FilterConfig
+                              config:
+                                "@type": type.googleapis.com/google.protobuf.Empty
+                              is_optional: true
+                              disabled: false                       # enables the slot on this route only [VERIFY-BUILD]
+                            wg.tap.capture:
+                              "@type": type.googleapis.com/envoy.config.route.v3.FilterConfig
+                              config:
+                                "@type": type.googleapis.com/google.protobuf.Empty
+                              is_optional: true
+                              disabled: false                       # [VERIFY-BUILD]
+#@if spike
+                        - name: guarded_items_post_h2
+                          match:
+                            path: "/h2/api/v1/items"               # spike only: same guard, h2c upstream (S5)
+                            headers: [ { name: ":method", string_match: { exact: "POST" } } ]
+                          route:
+                            timeout: 15s
+                            cluster: backend_h2
+                          typed_per_filter_config:
+                            wg.graft.slot1:
+                              "@type": type.googleapis.com/envoy.config.route.v3.FilterConfig
+                              config:
+                                "@type": type.googleapis.com/google.protobuf.Empty
+                              is_optional: true
+                              disabled: false
+                            wg.tap.capture:
+                              "@type": type.googleapis.com/envoy.config.route.v3.FilterConfig
+                              config:
+                                "@type": type.googleapis.com/google.protobuf.Empty
+                              is_optional: true
+                              disabled: false
+#@endif
+                        - name: default
+                          match: { prefix: "/" }
+                          route: { cluster: backend_buggy, timeout: 15s }
+                http_filters:
+                  # order: tap -> graft slot -> router (tap sees client bytes)
+                  - name: wg.tap.capture
+                    disabled: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.tap.v3.Tap
+                      common_config:
+                        static_config:
+                          match: { any_match: true }                   # refined in §9.1 [VERIFY-BUILD: match vs match_config]
+                          output_config:
+                            max_buffered_rx_bytes: 262144          # = demo MAX_BODY
+                            max_buffered_tx_bytes: 4096
+                            streaming: false                       # [VERIFY-BUILD] sink/streaming combination
+                            sinks:
+#@if spike
+                              # spike: no controller yet, so the tap writes files into the shared volume
+                              - format: JSON_BODY_AS_BYTES
+                                file_per_tap:
+                                  path_prefix: /run/wg/tap/tap
+#@else
+                              - format: PROTO_BINARY
+                                streaming_grpc:
+                                  grpc_service: { envoy_grpc: { cluster_name: wg_tap } }
+#@endif
+                  - name: wg.graft.slot1
+                    disabled: true                                  # off by default; enabled per route
+                    config_discovery:
+#@if ecds_f
+                      # ECDS Option F: file source, atomic rename inside the watched directory
+                      config_source:
+                        path_config_source:
+                          path: {{ECDS_PATH}}
+                          watched_directory: { path: {{ECDS_DIR}} }
+                        resource_api_version: V3
+#@endif
+#@if ecds_g
+                      # ECDS Option G (default): ADS over the Unix socket
+                      config_source: { ads: {}, resource_api_version: V3 }
+#@endif
+                      default_config:
+                        "@type": type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm
+                        config:
+                          name: {{SLOT_MODULE}}
+                          vm_config:
+                            vm_id: {{SLOT_VM_ID}}
+                            runtime: envoy.wasm.runtime.v8
+                            code: { local: { filename: {{MODULE_DIR}}/{{SLOT_MODULE}}.wasm } }
+                          configuration:
+                            "@type": type.googleapis.com/google.protobuf.StringValue
+                            value: '{"mode":"OFF"}'
+                          failure_policy: FAIL_OPEN
+                      apply_default_config_without_warming: true
+                      type_urls: [ type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm ]
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: wg_xds
+      type: STATIC
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: wg_xds
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { pipe: { path: /run/wg/xds.sock } } } } ] } ]
+    - name: wg_tap
+      type: STATIC
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: wg_tap
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { pipe: { path: /run/wg/tap.sock } } } } ] } ]
+    - name: backend_buggy
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: backend_buggy
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { socket_address: { address: {{BUGGY_HOST}}, port_value: {{BUGGY_PORT}} } } } } ] } ]
+    - name: backend_fixed
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: backend_fixed
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { socket_address: { address: {{FIXED_HOST}}, port_value: {{FIXED_PORT}} } } } } ] } ]
+#@if spike
+    - name: backend_h2
+      type: STRICT_DNS
+      connect_timeout: 2s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: backend_h2
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { socket_address: { address: {{H2_HOST}}, port_value: {{H2_PORT}} } } } } ] } ]
+#@endif

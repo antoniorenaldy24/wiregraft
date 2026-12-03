@@ -1,0 +1,43 @@
+{
+  "step": "S1",
+  "title": "Pinned Envoy boots with the template; runtime guard not false",
+  "result": "PASS",
+  "note": "Envoy (1, 39, 1), guard=true, ecds_slot=True, tap=True",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:21Z",
+  "finished_utc": "2026-12-03T07:52:22Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "ready": true,
+    "server_info": {
+      "version": "b579d07d3ad7ee11d32b105e91a5a39ad24718d7/1.39.1/Clean/RELEASE/BoringSSL",
+      "state": "LIVE",
+      "hot_restart_version": "11.104",
+      "uptime_current_epoch": "4s"
+    },
+    "runtime_guard": {
+      "key": "envoy.reloadable_features.filter_manager_forward_added_data_on_continue",
+      "entry": {
+        "layer_values": [
+          "true",
+          ""
+        ],
+        "final_value": "true"
+      },
+      "final_value": "true",
+      "layers": [
+        "static",
+        "admin"
+      ]
+    },
+    "config_dump_bytes": 125719,
+    "has_ecds_slot": true,
+    "has_tap_filter": true,
+    "v8_log_lines": [
+      "envoy-1  | [2026-12-03 07:52:18.428][1][info][main] [source/server/server.cc:471]   envoy.wasm.runtime: envoy.wasm.runtime.null, envoy.wasm.runtime.v8"
+    ],
+    "warn_error_lines": [],
+    "volume_listing": "/run/wg:\ntotal 20\ndrwxrwxrwx 2 root root 4096 Dec  3 07:52 ecds\nsrw------- 1  101  101    0 Dec  3 07:52 envoy-admin.sock\n-rw-rw-rw- 1 root root 9573 Dec  3 07:52 envoy.yaml\ndrwxrwxrwx 2 root root 4096 Dec  3 07:52 tap\n\n/run/wg/ecds:\ntotal 4\n-rw-rw-rw- 1 root root 876 Dec  3 07:52 wg.graft.slot1.yaml\n"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "step": "S3",
+  "title": "allow_on_headers_stop_iteration: StopIteration in headers, Continue in body",
+  "result": "PASS",
+  "note": "allow=true: applied+forwarded once; allow=false: applied+forwarded once; allow=omit: applied+forwarded once",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:25Z",
+  "finished_utc": "2026-12-03T07:52:29Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "variants": [
+      {
+        "allow_on_headers_stop_iteration": "true",
+        "swap": {
+          "version": "go14-1796284345762",
+          "module": "go14-probe",
+          "mode": "s3",
+          "tag": "v1",
+          "allow_stop": "true",
+          "write_s": 0.194,
+          "config_dump_s": 0.17,
+          "in_config_dump": true
+        },
+        "status": 200,
+        "echo_hit_delta": 1,
+        "body_matches": true,
+        "body_len": 2040,
+        "expected_len": 2040,
+        "content_length": [
+          "2040"
+        ],
+        "version_header": [
+          "v1"
+        ],
+        "ok": true
+      },
+      {
+        "allow_on_headers_stop_iteration": "false",
+        "swap": {
+          "version": "go14-1796284347016",
+          "module": "go14-probe",
+          "mode": "s3",
+          "tag": "v1",
+          "allow_stop": "false",
+          "write_s": 0.197,
+          "config_dump_s": 0.166,
+          "in_config_dump": true
+        },
+        "status": 200,
+        "echo_hit_delta": 1,
+        "body_matches": true,
+        "body_len": 2040,
+        "expected_len": 2040,
+        "content_length": [
+          "2040"
+        ],
+        "version_header": [
+          "v1"
+        ],
+        "ok": true
+      },
+      {
+        "allow_on_headers_stop_iteration": "omit",
+        "swap": {
+          "version": "go14-1796284348264",
+          "module": "go14-probe",
+          "mode": "s3",
+          "tag": "v1",
+          "allow_stop": "omit",
+          "write_s": 0.19,
+          "config_dump_s": 0.165,
+          "in_config_dump": true
+        },
+        "status": 200,
+        "echo_hit_delta": 1,
+        "body_matches": true,
+        "body_len": 2040,
+        "expected_len": 2040,
+        "content_length": [
+          "2040"
+        ],
+        "version_header": [
+          "v1"
+        ],
+        "ok": true
+      }
+    ],
+    "field_name": "allow_on_headers_stop_iteration (set inside the Wasm plugin config) [VERIFY-BUILD]",
+    "summary": {
+      "true": "applied+forwarded once",
+      "false": "applied+forwarded once",
+      "omit": "applied+forwarded once"
+    }
+  }
+}

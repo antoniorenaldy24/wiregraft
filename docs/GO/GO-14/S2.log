@@ -1,0 +1,3 @@
+[14:52:23] slot -> probe s2: {'version': 'go14-1796284343101', 'module': 'go14-probe', 'mode': 's2', 'tag': 'v1', 'allow_stop': 'true', 'write_s': 0.283, 'config_dump_s': 0.177, 'in_config_dump': True}
+[14:52:23] probe active on guarded route: {'ok': True, 'after_s': 0.259, 'value': True}
+[14:52:25] guarded ok=True unguarded ok=True counter delta=3 (expected 3)

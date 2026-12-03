@@ -1,0 +1,135 @@
+{
+  "step": "S5",
+  "title": "set_http_request_body + content-length replace: upstream framing H1 and H2 (I-3)",
+  "result": "PASS",
+  "note": "down=h1/up=h1:ok | down=h1/up=h2:ok | down=h2/up=h1:ok | down=h2/up=h2:ok",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:32Z",
+  "finished_utc": "2026-12-03T07:52:36Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "swap": {
+      "version": "go14-1796284352898",
+      "module": "go14-probe",
+      "mode": "s5",
+      "tag": "v1",
+      "allow_stop": "true",
+      "write_s": 0.193,
+      "config_dump_s": 0.175,
+      "in_config_dump": true
+    },
+    "original": "{\"name\":\"widget\",\"limit\":\"25\"}",
+    "expected_upstream": "{\"name\":\"widget\",\"limit\":25}",
+    "matrix": [
+      {
+        "downstream": "h1",
+        "upstream": "h1",
+        "status": 200,
+        "request_line": "POST /api/v1/items HTTP/1.1",
+        "hit_delta": 1,
+        "upstream_body": "{\"name\":\"widget\",\"limit\":25}",
+        "upstream_body_len": 28,
+        "content_length_headers": [
+          "28"
+        ],
+        "transfer_encoding_headers": [],
+        "x_go14_s5_orig_len": [
+          "30"
+        ],
+        "x_go14_s5_new_len": [
+          "28"
+        ],
+        "x_go14_s5_body_size_arg": [
+          "30"
+        ],
+        "body_ok": true,
+        "content_length_ok": true,
+        "no_transfer_encoding": true,
+        "orig_len_from_buffer_ok": true,
+        "ok": true
+      },
+      {
+        "downstream": "h1",
+        "upstream": "h2",
+        "status": 200,
+        "request_line": "POST /h2/api/v1/items HTTP/2",
+        "hit_delta": 1,
+        "upstream_body": "{\"name\":\"widget\",\"limit\":25}",
+        "upstream_body_len": 28,
+        "content_length_headers": [
+          "28"
+        ],
+        "transfer_encoding_headers": [],
+        "x_go14_s5_orig_len": [
+          "30"
+        ],
+        "x_go14_s5_new_len": [
+          "28"
+        ],
+        "x_go14_s5_body_size_arg": [
+          "30"
+        ],
+        "body_ok": true,
+        "content_length_ok": true,
+        "no_transfer_encoding": true,
+        "orig_len_from_buffer_ok": true,
+        "ok": true
+      },
+      {
+        "downstream": "h2",
+        "upstream": "h1",
+        "status": 200,
+        "request_line": "POST /api/v1/items HTTP/1.1",
+        "hit_delta": 1,
+        "upstream_body": "{\"name\":\"widget\",\"limit\":25}",
+        "upstream_body_len": 28,
+        "content_length_headers": [
+          "28"
+        ],
+        "transfer_encoding_headers": [],
+        "x_go14_s5_orig_len": [
+          "30"
+        ],
+        "x_go14_s5_new_len": [
+          "28"
+        ],
+        "x_go14_s5_body_size_arg": [
+          "30"
+        ],
+        "body_ok": true,
+        "content_length_ok": true,
+        "no_transfer_encoding": true,
+        "orig_len_from_buffer_ok": true,
+        "ok": true
+      },
+      {
+        "downstream": "h2",
+        "upstream": "h2",
+        "status": 200,
+        "request_line": "POST /h2/api/v1/items HTTP/2",
+        "hit_delta": 1,
+        "upstream_body": "{\"name\":\"widget\",\"limit\":25}",
+        "upstream_body_len": 28,
+        "content_length_headers": [
+          "28"
+        ],
+        "transfer_encoding_headers": [],
+        "x_go14_s5_orig_len": [
+          "30"
+        ],
+        "x_go14_s5_new_len": [
+          "28"
+        ],
+        "x_go14_s5_body_size_arg": [
+          "30"
+        ],
+        "body_ok": true,
+        "content_length_ok": true,
+        "no_transfer_encoding": true,
+        "orig_len_from_buffer_ok": true,
+        "ok": true
+      }
+    ]
+  }
+}

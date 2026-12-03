@@ -1,0 +1,42 @@
+{
+  "step": "S4",
+  "title": "Continue from on_request_body at eos resumes headers (no explicit continue)",
+  "result": "PASS",
+  "note": "post_content_length=ok; post_chunked_3x1KiB=ok; post_no_body=ok",
+  "label": "Live",
+  "started_utc": "2026-12-03T07:52:29Z",
+  "finished_utc": "2026-12-03T07:52:32Z",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "data": {
+    "swap": {
+      "version": "go14-1796284349740",
+      "module": "go14-probe",
+      "mode": "s4",
+      "tag": "v1",
+      "allow_stop": "true",
+      "write_s": 0.198,
+      "config_dump_s": 0.176,
+      "in_config_dump": true
+    },
+    "cases": {
+      "post_content_length": {
+        "status": 200,
+        "hit_delta": 1,
+        "body_matches": true,
+        "ok": true
+      },
+      "post_chunked_3x1KiB": {
+        "status": 200,
+        "hit_delta": 1,
+        "body_len": 3072,
+        "ok": true
+      },
+      "post_no_body": {
+        "status": 200,
+        "hit_delta": 1,
+        "ok": true
+      }
+    }
+  }
+}

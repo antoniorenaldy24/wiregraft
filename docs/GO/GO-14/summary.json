@@ -1,0 +1,86 @@
+{
+  "generated_utc": "2026-12-03T07:52:46Z",
+  "label": "Live",
+  "envoy_image": "envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4",
+  "envoy_tag": "v1.39.1",
+  "steps": [
+    {
+      "step": "S1",
+      "result": "PASS",
+      "title": "Pinned Envoy boots with the template; runtime guard not false",
+      "note": "Envoy (1, 39, 1), guard=true, ecds_slot=True, tap=True",
+      "exit_code": 0,
+      "evidence": [
+        "S1.json",
+        "S1.log"
+      ]
+    },
+    {
+      "step": "S2",
+      "result": "PASS",
+      "title": "Per-route enable of the ECDS Wasm slot (I-6 counters)",
+      "note": "graft ran on guarded route only: guarded=True, unguarded_clean=True, counter_delta=3/3",
+      "exit_code": 0,
+      "evidence": [
+        "S2.json",
+        "S2.log"
+      ]
+    },
+    {
+      "step": "S3",
+      "result": "PASS",
+      "title": "allow_on_headers_stop_iteration: StopIteration in headers, Continue in body",
+      "note": "allow=true: applied+forwarded once; allow=false: applied+forwarded once; allow=omit: applied+forwarded once",
+      "exit_code": 0,
+      "evidence": [
+        "S3.json",
+        "S3.log"
+      ]
+    },
+    {
+      "step": "S4",
+      "result": "PASS",
+      "title": "Continue from on_request_body at eos resumes headers (no explicit continue)",
+      "note": "post_content_length=ok; post_chunked_3x1KiB=ok; post_no_body=ok",
+      "exit_code": 0,
+      "evidence": [
+        "S4.json",
+        "S4.log"
+      ]
+    },
+    {
+      "step": "S5",
+      "result": "PASS",
+      "title": "set_http_request_body + content-length replace: upstream framing H1 and H2 (I-3)",
+      "note": "down=h1/up=h1:ok | down=h1/up=h2:ok | down=h2/up=h1:ok | down=h2/up=h2:ok",
+      "exit_code": 0,
+      "evidence": [
+        "S5.json",
+        "S5.log"
+      ]
+    },
+    {
+      "step": "S6",
+      "result": "PASS",
+      "title": "ECDS swap (Option F) without restart; version visible in /config_dump",
+      "note": "no_restart=True; behavior v1=True v2=True back=True; config_dump latency: passthrough (baseline)=0.171s, probe v1=0.168s, probe v2=0.177s, back to passthrough=0.168s",
+      "exit_code": 0,
+      "evidence": [
+        "S6.json",
+        "S6.log"
+      ]
+    },
+    {
+      "step": "S10",
+      "result": "PASS",
+      "title": "body_size semantics on 10 x 100 KiB chunked (D-07)",
+      "note": "buffered: cumulative (body_size equals buffer length and grows per call); streaming: cumulative (body_size equals buffer length and grows per call)",
+      "exit_code": 0,
+      "evidence": [
+        "S10.json",
+        "S10.log"
+      ]
+    }
+  ],
+  "all_pass": true
+}
