@@ -16,8 +16,8 @@ Source: `SSOT-Kiroween.md` §3.2, §3.4, §3.8, §4.1, §15.7.
 | Item | Value |
 | --- | --- |
 | Status | **Redeemed: 4,000 credits** |
-| Redemption date | `<YYYY-MM-DD>` |
-| Kiro plan shown in the account | `<plan name>` |
+| Redemption date | `<2026-12-03>` |
+| Kiro plan shown in the account | `<kiro free>` |
 | Credit expiry (Rules) | Dec 31, 2026, 11:59 PM PT |
 | Judge paths depend on credits? | No (§15.5) |
 
