@@ -1,0 +1,16 @@
+# Approver registry (SSOT §4.4). Changes only by human-reviewed PR with CODEOWNERS review.
+#
+# classes: the approver classes this deployment accepts at all.
+#   keyed        a human approver whose Ed25519 private key lives in the Crew backend, never in the repo
+#   sandbox_demo unauthenticated demo approval, only for sandbox-room-* audiences and catalog grafts
+#   auto_demo    the demo profile's automatic A1 (ENTER_OBSERVE); never valid for A2
+#
+# Keyed approvers are added as:
+#   [[keyed]]
+#   approver_id = "builder"
+#   keyid = "builder-2026-12"
+#   public_key = "<base64 of the 32-byte Ed25519 public key>"
+#   audiences = ["sandbox-room-*"]
+# None are listed here: `make demo` registers an ephemeral key at start-up.
+version = 1
+classes = ["keyed", "sandbox_demo", "auto_demo"]

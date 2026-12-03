@@ -1758,6 +1758,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "wg-controller"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ed25519-dalek",
+ "getrandom 0.2.17",
+ "graft-ir",
+ "jsonschema 0.30.0",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokenizer",
+ "wg-verifier",
+ "zeroize",
+]
+
+[[package]]
 name = "wg-normalize"
 version = "0.1.0"
 dependencies = [

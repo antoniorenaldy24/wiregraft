@@ -1,0 +1,91 @@
+# Compose fragment for D3a (wg-controller) and D3b (wg-api). Not started in this repository: GO-9 is not
+# claimed until the VPS checks (docker inspect, /proc/<pid>/environ, findmnt, ss -lntp) are recorded
+# [VERIFY-BUILD].
+
+services:
+  wg-controller:
+    build:
+      context: ../..
+      dockerfile: deploy/controller/Dockerfile
+      target: controller
+    image: wiregraft/wg-controller:dev
+    user: "10020:10020"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The RAM corpus ring must never reach disk (REQ-CT-10.2): no swap, no core dumps.
+    mem_limit: 1g
+    memswap_limit: 1g
+    ulimits:
+      core: 0
+    environment: {}            # nothing secret in the environment; the binary refuses to start otherwise
+    command:
+      - --config
+      - /etc/wiregraft/wg-controller.json
+      - --ledger-key
+      - /run/secrets/wg_ledger_key
+      - --ledger-keyid
+      - wg-ledger-2026-12
+      - --ledger
+      - /var/lib/wiregraft/ledger.jsonl
+      - --rpc-socket
+      - /run/wg/controller.sock
+      - --tap-socket
+      - /run/wg/tap.sock
+      - --admin-socket
+      - /run/envoy/admin.sock
+      - --ecds-dir
+      - /etc/envoy/ecds
+      - --listener
+      - envoy-live:8080
+      - --reference
+      - envoy-ref:8080
+      - --fixed-backend
+      - backend-fixed:8080
+    # Nothing published: the controller has no internet listener (REQ-CT-13). Unix sockets only.
+    volumes:
+      - wg-sockets:/run/wg                 # shared with wg-api (RPC) and Envoy (tap)
+      - envoy-admin:/run/envoy:ro          # Envoy admin Unix socket, shared only with this container
+      - envoy-ecds:/etc/envoy/ecds         # option F watched directory
+      - wg-ledger:/var/lib/wiregraft       # the ledger (transitions only, no raw bytes)
+    secrets:
+      - source: wg_ledger_key
+        target: wg_ledger_key
+        uid: "10020"
+        gid: "10020"
+        mode: 0400
+    networks: [wg-dataplane]
+
+  wg-api:
+    build:
+      context: ../..
+      dockerfile: deploy/controller/Dockerfile
+      target: api
+    image: wiregraft/wg-api:dev
+    user: "10030:10030"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: {}
+    command: ["--config", "/etc/wiregraft/wg-api.json", "--listen", "0.0.0.0:8080", "--rpc-socket", "/run/wg/controller.sock"]
+    volumes:
+      - wg-sockets:/run/wg
+    # wg-api holds no keys and mounts nothing secret. The reverse proxy is the only peer that reaches it.
+    networks: [wg-edge]
+
+secrets:
+  wg_ledger_key:
+    # Plain compose file secrets are bind mounts of this host path, not a tmpfs. Keep the file on the
+    # host's tmpfs (written at deploy time). The ledger key must differ from the verifier key.
+    file: /run/wiregraft/ledger.key
+
+volumes:
+  wg-sockets:
+  envoy-admin:
+  envoy-ecds:
+  wg-ledger:
+
+networks:
+  wg-dataplane:
+    internal: true
+  wg-edge:

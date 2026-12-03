@@ -1,0 +1,40 @@
+[package]
+name = "wg-controller"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-controller (D3a) and wg-api (D3b): Layer 2, ECDS push, activation, canaries, breaker, ledger, approvals, API, tap ring."
+
+[lib]
+name = "wg_controller"
+path = "src/lib.rs"
+
+# D3a: Unix sockets only (RPC, Envoy admin, tap). No internet listener.
+[[bin]]
+name = "wg-controller"
+path = "src/bin/wg-controller.rs"
+
+# D3b: HTTP API behind the reverse proxy. Holds no keys; talks to wg-controller over the fixed-schema RPC.
+[[bin]]
+name = "wg-api"
+path = "src/bin/wg-api.rs"
+
+[dependencies]
+graft-ir.workspace = true
+tokenizer.workspace = true
+# Verification only: DSSE envelopes, graft/interpreter certificate validation, route schema oracle.
+wg-verifier.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
+# CSPRNG for nonces, pairing codes and room tokens.
+getrandom = "0.2"
+# Raw tap bytes are wiped after they are copied into the RAM ring (REQ-CT-10).
+zeroize = "1"
+
+[dev-dependencies]
+proptest = "1"
+jsonschema = { version = "0.30", default-features = false }

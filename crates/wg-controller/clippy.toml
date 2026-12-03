@@ -1,0 +1,5 @@
+# Panic gate: HashMap/HashSet use a randomly seeded hasher. Use BTreeMap/BTreeSet.
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "panic gate: use BTreeMap" },
+  { path = "std::collections::HashSet", reason = "panic gate: use BTreeSet" },
+]

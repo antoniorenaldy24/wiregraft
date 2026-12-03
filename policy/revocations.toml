@@ -1,4 +1,8 @@
-# Revoked interpreters, by module_sha256 or interpreter_cert_sha256 (lowercase hex). SSOT §4.5.
-# A revoked interpreter fails verifier intake and the controller ungrafts its dependents within 5 s.
+# Revocations (SSOT §4.5). Changes only by human-reviewed PR with CODEOWNERS review.
+# Entries in `revoked`:
+#   <64 lowercase hex>   a module_sha256 or interpreter_cert_sha256
+#   keyid:<id>           a signing key id (verifier key)
+#   approver:<id>        a keyed approver
+# A revoked interpreter fails verifier intake; the controller ungrafts every dependent graft within 5 s.
 version = 1
 revoked = []
