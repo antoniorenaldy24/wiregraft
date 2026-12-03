@@ -1,0 +1,13 @@
+[package]
+name = "wg-passthrough"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-passthrough.wasm: Continue on every callback, counts wg.on_configure, imports only metrics and log."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wg-abi.workspace = true

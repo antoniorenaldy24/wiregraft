@@ -1,0 +1,14 @@
+# Envoy `stats_config.stats_tags` for the Wasm interpreters (task 10, REQ-N-09.1; design §7.9).
+#
+# Metric names are flat (`wg.acted`, `wg.on_configure`, ...). Envoy publishes Wasm custom metrics under the
+# `wasmcustom.` prefix. This rule moves the metric name into a tag so dashboards can group by it without
+# the Wasm host having to know about tags.
+#
+# [VERIFY-BUILD] Design §7.9 also lists `slot`, `graft` and `mode` tags. The metric names defined by the
+# module do not carry those values, so they cannot be extracted from the name yet. Options to decide in
+# GO-14: derive them from the Envoy stat prefix per ECDS slot, or add a naming convention to the metrics
+# (which would change the `wg.on_configure` name the controller counts, so it is not done here).
+stats_config:
+  stats_tags:
+    - tag_name: wg_metric
+      regex: '^wasmcustom\.wg\.([a-z_]+)$'

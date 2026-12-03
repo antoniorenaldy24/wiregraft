@@ -1,6 +1,6 @@
-# Property-Based Testing Counterexample Register
+﻿# Property-Based Testing Counterexample Register
 
-> Source: `SSOT-Kiroween.md` §6.9. Every counterexample found by Kiro IDE PBT, CI `proptest`, the host model, the Envoy differential or the backend differential is logged here, including seeded faults and oracle mutants (labeled as such). Entries are never deleted.
+> Source: `SSOT-Kiroween.md` Â§6.9. Every counterexample found by Kiro IDE PBT, CI `proptest`, the host model, the Envoy differential or the backend differential is logged here, including seeded faults and oracle mutants (labeled as such). Entries are never deleted.
 
 ## Entry template
 
@@ -56,4 +56,32 @@ PBT-CE-003
   found in:     CI proptest
 ```
 
-Not exercised here: candidates #9 (buffered-stream counter leak on RST_STREAM) and #10 (upstream response before end of stream). They need the wg-normalize host model and the Envoy differential; the tokenizer crate has no buffer gauge and no response path. The depth-wrap fault (#7) is covered by directed and property tests of the real counter, not by a mutant.
+Entries 004 and 005 come from the `wg-normalize` host model (`crates/wg-normalize/tests/pbt.rs`).
+
+```text
+PBT-CE-004
+  property:     I-15 + REQ-O-02, REQ-N-07 (OBSERVE and ENFORCE reach the same decision)
+  origin:       organic
+  commit (bug): n/a (found before the first commit of crates/wg-normalize)
+  seed:         n/a (proptest default seed; shrunk by proptest)
+  shrunk input: body = [] (empty), cuts = [], any BodySize; request ends on the HEADERS frame
+  observed:     OBSERVE counted wg.decisions = 1, ENFORCE counted 0
+  expected:     both modes count the empty-body decision, so counters match across modes
+  fix commit:   n/a (ENFORCE now bumps wg.decisions when the request ends at the headers frame;
+                directed regression in tests/enforce.rs::empty_bodies_are_left_alone)
+  found in:     host-model
+
+PBT-CE-005
+  property:     I-16 + REQ-S-01 (buffered-stream gauge returns to its prior value on every termination)
+  origin:       oracle-mutant
+  commit (bug): n/a (temporary mutant: `finalize` without `release_slot`; reverted, not committed)
+  seed:         n/a
+  shrunk input: any buffering stream that ends by RST_STREAM / trap / local reply before end_of_stream
+  observed:     wg.buffered_streams stays above 0 and the root's slot count stays above 0
+  expected:     0 after every termination path (PBT candidate #9)
+  fix commit:   n/a (mutant removed)
+  found in:     host-model (tests/pbt.rs single_stream_any_termination and interleaved_streams_under_caps;
+                tests/buffers_and_expiry.rs directed cases)
+```
+
+Coverage notes. Candidate #9 (buffered-stream counter leak on RST_STREAM) is exercised by the wg-normalize host model (PBT-CE-005 shows the properties catch it). Candidate #10 (upstream response before end of stream) is exercised for OBSERVE correlation in the host model (undetermined); the Envoy-level differential for both (GO-14 S12, S15) has not been run. The tokenizer crate itself has neither a buffer gauge nor a response path. The depth-wrap fault (#7) is covered by directed and property tests of the real counter, not by a mutant.

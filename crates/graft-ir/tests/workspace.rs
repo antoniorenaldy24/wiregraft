@@ -12,7 +12,8 @@ fn exactly_one_graft_ir_version_in_cargo_lock() {
 #[test]
 fn workspace_exports_the_crate_to_consumers() {
     assert!(ROOT.contains("graft-ir = { path = \"crates/graft-ir\" }"), "consumers use graft-ir.workspace = true");
-    assert!(ROOT.contains("exclude = [\"spike/go14/wasm\"]"), "the Wasm spike stays a separate workspace");
+    let exclude = ROOT.lines().find(|l| l.trim_start().starts_with("exclude")).unwrap_or("");
+    assert!(exclude.contains("\"spike/go14/wasm\""), "the Wasm spike stays a separate workspace: {exclude}");
 }
 
 #[test]

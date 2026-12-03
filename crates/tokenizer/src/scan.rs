@@ -1,4 +1,4 @@
-//! Streaming tokenizer and splice planner (REQ-TK-01, REQ-O-02, REQ-B-01, REQ-B-04,
+﻿//! Streaming tokenizer and splice planner (REQ-TK-01, REQ-O-02, REQ-B-01, REQ-B-04,
 //! REQ-B-05, REQ-TK-02, REQ-TK-04).
 //!
 //! One byte-at-a-time state machine. A chunk is just a run of bytes, so the decision and the
@@ -9,6 +9,9 @@
 //! bitmasks, a 64-byte key buffer, a UTF-8 validator and at most 64 recorded spans. Nothing
 //! grows with the body. No allocation, no recursion, no panics (every lookup is `get`, every
 //! counter is checked or saturating).
+
+use core::marker::PhantomData;
+use core::ops::Deref;
 
 use crate::config::{Config, IntRule, Op, D_MAX, KEY_MAX};
 use crate::decision::{Bypass, Decision, Metrics, Outcome, Skip, Spans, SyntaxClass};
@@ -198,8 +201,9 @@ fn is_ws(b: u8) -> bool {
 
 /// Streaming tokenizer. See the module docs.
 #[derive(Debug, Clone)]
-pub struct Tokenizer<'a> {
-    cfg: &'a Config,
+pub struct Tokenizer<'a, C: Deref<Target = Config> = &'a Config> {
+    cfg: C,
+    _borrow: PhantomData<&'a ()>,
     st: St,
     depth: u16,
     is_array: u64,
@@ -220,10 +224,20 @@ pub struct Tokenizer<'a> {
     dup: bool,
 }
 
-impl<'a> Tokenizer<'a> {
+impl<'a> Tokenizer<'a, &'a Config> {
+    /// Borrow the configuration for the life of the tokenizer.
     pub fn new(cfg: &'a Config) -> Self {
+        Self::with_config(cfg)
+    }
+}
+
+impl<'a, C: Deref<Target = Config>> Tokenizer<'a, C> {
+    /// Own or share the configuration (for example Rc<Config>), so a stream context can keep
+    /// a tokenizer across callbacks without borrowing from another field.
+    pub fn with_config(cfg: C) -> Self {
         Tokenizer {
             cfg,
+            _borrow: PhantomData,
             st: St::TopStart,
             depth: 0,
             is_array: 0,
@@ -625,7 +639,7 @@ impl<'a> Tokenizer<'a> {
     }
 
     fn finish_key(&mut self) {
-        let cfg = self.cfg;
+        let cfg = &self.cfg;
         let d = self.depth;
         let Some(idx) = d.checked_sub(1).map(usize::from) else {
             return;

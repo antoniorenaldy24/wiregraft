@@ -118,6 +118,17 @@ pub struct Config {
     max_spans: usize,
 }
 
+impl Default for Config {
+    /// No declared pointers and `max_spans = 1`: every body is `NoMatch` or a syntax outcome.
+    fn default() -> Self {
+        Config {
+            targets: [Target::empty(), Target::empty(), Target::empty(), Target::empty()],
+            count: 0,
+            max_spans: 1,
+        }
+    }
+}
+
 impl Config {
     pub fn new(max_spans: usize) -> Result<Self, ConfigError> {
         if max_spans == 0 || max_spans > MAX_SPANS_CAP {

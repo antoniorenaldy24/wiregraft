@@ -1,0 +1,10 @@
+[package]
+name = "wg-abi"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Raw Proxy-Wasm ABI 0.2.1 for WireGraft (D-13 = R): the only crate allowed `unsafe`, wasm32 only."
+
+# No dependencies. On non-wasm targets only the platform-neutral types and parsers compile.
+[dependencies]
