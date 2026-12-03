@@ -1,0 +1,4 @@
+# Revoked interpreters, by module_sha256 or interpreter_cert_sha256 (lowercase hex). SSOT §4.5.
+# A revoked interpreter fails verifier intake and the controller ungrafts its dependents within 5 s.
+version = 1
+revoked = []

@@ -1,0 +1,5 @@
+# Envoy-owned request fields removed before two upstream messages are compared (I-1, REQ-B-02).
+# The list is exhaustive and versioned. Changes need CODEOWNERS review (REQ-B-02.3).
+version = 1
+exact = ["x-request-id", "traceparent", "date"]
+prefixes = ["x-forwarded-", "x-envoy-"]

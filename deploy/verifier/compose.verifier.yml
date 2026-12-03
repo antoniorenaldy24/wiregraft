@@ -1,0 +1,42 @@
+# Compose fragment for the verifier container (D2). Include it from the VPS compose file.
+# Not started in this repository: GO-9 (key custody, process isolation) is not claimed until
+# `docker inspect`, `findmnt` and `/proc/<pid>/environ` have been checked on the VPS [VERIFY-BUILD].
+
+services:
+  wg-verifier:
+    build:
+      context: ../..
+      dockerfile: deploy/verifier/Dockerfile
+    image: wiregraft/wg-verifier:dev
+    user: "10010:10010"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # CPU pinning: the verifier's timing-sensitive runs must not share cores with the Envoy under test.
+    cpuset: "2,3"
+    pids_limit: 256
+    mem_limit: 2g
+    memswap_limit: 2g          # no swap: raw corpus bytes never reach disk (REQ-V-10)
+    environment: {}            # nothing secret in the environment; the binary refuses to start otherwise
+    tmpfs:
+      - /run/wg:uid=10010,gid=10010,mode=0700,size=1m,noexec,nosuid     # controller Unix socket
+      - /dev/shm/wg:uid=10010,gid=10010,mode=0700,size=64k,noexec,nosuid
+      - /tmp:size=64m,noexec,nosuid
+    secrets:
+      - source: wg_verifier_key
+        target: wg_verifier_key
+        uid: "10010"
+        gid: "10010"
+        mode: 0400
+    networks: [wg-d2-internal]   # test containers and nothing else; no published ports
+
+secrets:
+  wg_verifier_key:
+    # Plain compose file secrets are bind mounts of this host path, not a tmpfs. To keep the key off
+    # disk, point this at a file on the host's tmpfs (for example /run/wiregraft/verifier.key, written
+    # at deploy time and absent from backups). In Swarm mode Docker mounts secrets on tmpfs itself.
+    file: /run/wiregraft/verifier.key
+
+networks:
+  wg-d2-internal:
+    internal: true

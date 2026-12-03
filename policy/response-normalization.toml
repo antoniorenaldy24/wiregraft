@@ -1,0 +1,6 @@
+# Volatile response fields removed before comparing backend-direct with backend-via-graft (I-14, REQ-V-02).
+# With derive_from_spec the verifier also adds every property the spec marks readOnly or gives
+# format date-time or uuid. Changes need CODEOWNERS review; the hash of this file goes into the certificate.
+version = 1
+derive_from_spec = true
+fields = ["id", "created_at", "updated_at", "etag", "request_id"]

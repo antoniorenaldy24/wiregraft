@@ -1,0 +1,31 @@
+[package]
+name = "wg-verifier"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "wg-verifier (D2): intake, generators, invariant checks, differential, DSSE certificates, cache, canary scan."
+
+[lib]
+name = "wg_verifier"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wg-verifier"
+path = "src/main.rs"
+
+[dependencies]
+graft-ir.workspace = true
+tokenizer.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+# Signing and verification only. The verifier key is loaded from a file, never generated here.
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
+# The only source of randomness: the CSPRNG seed and the certificate nonce (REQ-V-04).
+getrandom = "0.2"
+
+[dev-dependencies]
+proptest = "1"
+jsonschema = { version = "0.30", default-features = false }
