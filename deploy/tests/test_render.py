@@ -57,7 +57,12 @@ class FilterOrder(unittest.TestCase):
 
     def test_tap_buffer(self):
         for role, spike, text in all_renders():
-            self.assertEqual(re.findall(r"max_buffered_rx_bytes: (\d+)", text), ["262144"], f"{role}")
+            if spike:
+                self.assertEqual(re.findall(r"max_buffered_rx_bytes: (\d+)", text), ["262144"], f"{role}")
+            else:
+                # Admin-driven tap: the buffer size travels in the /tap request (MAX_BODY), not in the file.
+                self.assertIn("admin_config: { config_id: wg.tap }", text, role)
+                self.assertNotIn("static_config:", text, role)
 
     def test_slot_and_tap_disabled_at_hcm(self):
         for role, spike, text in all_renders():
@@ -79,7 +84,9 @@ class EcdsAndTapOptions(unittest.TestCase):
         self.assertIn("config_source: { ads: {}, resource_api_version: V3 }", text)
         self.assertNotIn("path_config_source", text)
         self.assertNotIn("watched_directory", text)
-        self.assertIn("streaming_grpc", text)
+        # Envoy 1.39.1 aborts on a static streaming_grpc tap sink; the tap is admin-driven.
+        self.assertNotIn("streaming_grpc", text)
+        self.assertIn("admin_config: { config_id: wg.tap }", text)
         self.assertNotIn("file_per_tap", text)
         self.assertNotIn("backend_h2", text)
 
@@ -92,14 +99,16 @@ class EcdsAndTapOptions(unittest.TestCase):
         self.assertIn("file_per_tap", text)
         self.assertIn("path_prefix: /run/wg/tap/tap", text)
         self.assertNotIn("streaming_grpc", text)
+        self.assertNotIn("admin_config", text)
         self.assertIn("backend_h2", text)
         self.assertIn('path: "/h2/api/v1/items"', text)
 
-    def test_ecds_f_without_spike_keeps_grpc_tap(self):
+    def test_ecds_f_without_spike_keeps_the_admin_tap(self):
         text = code(render_envoy.render_role("live", ecds="f"))
         self.assertIn("path_config_source:", text)
         self.assertNotIn("ads_config", text)
-        self.assertIn("streaming_grpc", text)
+        self.assertIn("admin_config: { config_id: wg.tap }", text)
+        self.assertNotIn("wg_tap", text, "no tap cluster: nothing streams to the controller")
         self.assertNotIn("file_per_tap", text)
 
     def test_spike_with_ecds_g(self):
@@ -168,6 +177,33 @@ class GuardedRouteHardening(unittest.TestCase):
             self.assertIn("admin_layer: {}", text)
 
 
+class SocketsEcdsAndKpi(unittest.TestCase):
+    """Demo stack wiring (deploy/docker-compose.demo.yml): socket mode, ECDS file name, KPI cohorts."""
+
+    def test_admin_socket_is_group_accessible_only(self):
+        for role, spike, text in all_renders():
+            self.assertIn("pipe: { path: /run/wg/envoy-admin.sock, mode: 432 }", text, role)
+            self.assertEqual(432, 0o660)
+
+    def test_ecds_file_is_json_inside_the_watched_directory(self):
+        text = code(render_envoy.render_role("live", ecds="f"))
+        self.assertIn("path: /run/wg/ecds/wg.graft.slot1.json", text)
+        self.assertIn("watched_directory: { path: /run/wg/ecds }", text)
+        values = render_envoy.make_values("live", False)
+        self.assertEqual(os.path.dirname(values["ECDS_PATH"]), values["ECDS_DIR"])
+        # wg-controller's FileEcds writes `<dir>/wg.graft.<slot_id>.json`.
+        self.assertEqual(os.path.basename(values["ECDS_PATH"]), "wg.graft.slot1.json")
+
+    def test_kpi_virtual_clusters_canary_first(self):
+        for role, spike, text in all_renders():
+            names = re.findall(r"^\s+- name: (wg_canary|wg_affected|wg_unaffected)\s*$", text, re.M)
+            self.assertEqual(names, ["wg_canary", "wg_affected", "wg_unaffected"], role)
+            self.assertIn('{ name: user-agent, string_match: { prefix: "app/4.2" } }', text)
+            self.assertIn("{ name: x-wiregraft-canary, present_match: true }", text)
+            # Stats only: virtual clusters sit at the virtual-host level, before the routes.
+            self.assertLess(text.index("virtual_clusters:"), text.index("- name: guarded_items_post"))
+
+
 class EcdsFile(unittest.TestCase):
     def test_passthrough_resource_shape(self):
         doc = render_ecds.build("v1", "wg-passthrough")
@@ -186,11 +222,11 @@ class EcdsFile(unittest.TestCase):
 
     def test_atomic_write_same_directory(self):
         with tempfile.TemporaryDirectory() as d:
-            target = Path(d) / "wg.graft.slot1.yaml"
+            target = Path(d) / "wg.graft.slot1.json"
             render_ecds.write_atomic(target, "one")
             render_ecds.write_atomic(target, "two")
             self.assertEqual(target.read_text(), "two")
-            self.assertEqual(sorted(os.listdir(d)), ["wg.graft.slot1.yaml"])
+            self.assertEqual(sorted(os.listdir(d)), ["wg.graft.slot1.json"])
 
 
 if __name__ == "__main__":

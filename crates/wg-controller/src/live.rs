@@ -185,6 +185,25 @@ pub struct ControllerFile {
     #[serde(default)]
     pub catalog: Vec<CatalogFile>,
     pub on_configure_delta: u64,
+    /// `demo` profile only: the fuzzing threshold of check 10. The local stack's stand-in interpreter
+    /// certificate (`wg-demo-init`) records the fuzzing actually done, which is none so far
+    /// (`scripts/build-wasm.ps1`), so the demo sets 0. Refused under any other profile.
+    #[serde(default)]
+    pub demo_min_fuzz_cpu_hours: Option<f64>,
+}
+
+/// Apply `demo_min_fuzz_cpu_hours`: only under the `demo` profile, only a finite value ≥ 0. The required
+/// interpreter properties (I-4, I-15, I-16) are never relaxed.
+pub fn apply_demo_fuzz_threshold(profile: ProfileName, value: Option<f64>, t: &mut crate::certs::InterpreterThresholds) -> Result<(), String> {
+    let Some(h) = value else { return Ok(()) };
+    if profile != ProfileName::Demo {
+        return Err("demo_min_fuzz_cpu_hours is only accepted under the demo profile".into());
+    }
+    if !(h.is_finite() && h >= 0.0) {
+        return Err(format!("demo_min_fuzz_cpu_hours must be a finite number >= 0, got {h}"));
+    }
+    t.min_fuzz_cpu_hours = h;
+    Ok(())
 }
 
 fn read(p: &Path) -> Result<Vec<u8>, String> {
@@ -298,5 +317,6 @@ pub fn load_controller_config(path: &Path) -> Result<ControllerConfig, String> {
         c.catalog.push(CatalogEntry { ir, cert: envelope(&at(&cat.cert))? });
     }
     c.on_configure_delta = f.on_configure_delta;
+    apply_demo_fuzz_threshold(f.profile, f.demo_min_fuzz_cpu_hours, &mut c.interpreter_thresholds)?;
     Ok(c)
 }

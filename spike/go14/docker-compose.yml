@@ -17,7 +17,7 @@ services:
       - |
         mkdir -p /run/wg/ecds /run/wg/tap
         python /deploy/render_envoy.py --role graft --spike --out /run/wg/envoy.yaml
-        python /deploy/render_ecds.py --out /run/wg/ecds/wg.graft.slot1.yaml --module wg-passthrough --version go14-init
+        python /deploy/render_ecds.py --out /run/wg/ecds/wg.graft.slot1.json --module wg-passthrough --version go14-init
         chmod -R a+rwX /run/wg
         ls -la /run/wg /run/wg/ecds
 

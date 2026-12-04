@@ -1,0 +1,10 @@
+# Build context of deploy/controller/Dockerfile (the repository root): only what `cargo build -p
+# wg-controller` reads. Everything else (target/, ui/node_modules, docs, keys/) stays out.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!schemas/
+!policy/
+crates/**/target
+crates/tokenizer/fuzz/

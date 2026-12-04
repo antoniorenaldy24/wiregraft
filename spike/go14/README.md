@@ -18,6 +18,6 @@ Verification evidence for the Envoy data plane (spec: `.kiro/specs/envoy-data-pl
 
 ## Notes
 - Unix sockets (`/run/wg/envoy-admin.sock`) and ECDS files (`/run/wg/ecds/`) live in the named volume `wg-run`. Nothing socket-like is bind-mounted from Windows. Bind mounts are regular files only (`.wasm` read-only, scripts, `deploy/`).
-- The spike renders ECDS Option F (`path_config_source` + `watched_directory`) and the `file_per_tap` sink. Without `--spike`, the template renders Option G and `streaming_grpc`.
+- The spike renders ECDS Option F (`path_config_source` + `watched_directory`) and the `file_per_tap` sink. Without `--spike`, the template renders Option G and the admin-driven tap (`admin_config`): the pinned Envoy aborts at start-up on a static `streaming_grpc` sink.
 - Field names that Envoy may reject are marked `[VERIFY-BUILD]` in the template. If the Envoy log shows a config rejection, S1 or the first swap fails and the log tail is in the evidence.
 - Troubleshooting: `docker compose -f spike\go14\docker-compose.yml logs envoy`.

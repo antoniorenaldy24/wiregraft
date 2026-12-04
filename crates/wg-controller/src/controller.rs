@@ -20,6 +20,7 @@ use crate::error::{gate as g, other, Reject};
 use crate::events::{ActivationState, ActivationView, BreakerView, Event, EventLog, EventType, Label};
 use crate::gate::{self, GateEnv, GatePass, GateRequest, RoomState};
 use crate::incident::{candidate, graft_id as new_graft_id, EngineParams, Incident, IncidentEngine};
+use crate::kpi::{Kpi, KpiTotals, KpiWindow};
 use crate::ledger::{Ledger, Transition};
 use crate::plugin::{passthrough_config, plugin_config, PluginContext};
 use crate::policyfile::{Approvers, Revocations};
@@ -250,6 +251,8 @@ pub struct Controller {
     pushes: Vec<PushLog>,
     graft_counter: u64,
     last_scrape_values: BTreeMap<String, u64>,
+    /// Two-cohort KPI samples, one per scrape (display data for events only).
+    kpi: KpiWindow,
 }
 
 const MAX_ALERTS: usize = 200;
@@ -300,6 +303,7 @@ impl Controller {
             pushes: Vec::new(),
             graft_counter: 0,
             last_scrape_values: BTreeMap::new(),
+            kpi: KpiWindow::default(),
         })
     }
 
@@ -352,6 +356,21 @@ impl Controller {
     }
     pub fn activation_in_progress(&self) -> bool {
         self.slots.values().any(|s| s.activation.is_some())
+    }
+    /// The two-cohort KPI over the last 10 s, as `observe_tick` and `canary` events carry it.
+    pub fn kpi(&self) -> Option<Kpi> {
+        self.kpi.current()
+    }
+
+    fn record_kpi(&mut self, now_ms: u64) {
+        let n = &self.cfg.stat_names;
+        let totals = KpiTotals {
+            affected_total: self.scraper.total(&n.kpi_affected_total),
+            affected_2xx: self.scraper.total(&n.kpi_affected_2xx),
+            unaffected_total: self.scraper.total(&n.kpi_unaffected_total),
+            unaffected_2xx: self.scraper.total(&n.kpi_unaffected_2xx),
+        };
+        self.kpi.record(now_ms, totals);
     }
 
     /// Register an additional keyed approver at run time (`make demo` ephemeral key, §4.4 rule 6).
@@ -898,6 +917,7 @@ impl Controller {
         if let Some(r) = self.grafts.get(graft_id) {
             e.breaker = Some(BreakerView { state: r.breaker.state, last_canary: if res.all_passed() { crate::events::LastCanary::Pass } else { crate::events::LastCanary::Fail }, reason: None });
         }
+        e.kpi = self.kpi.current();
         self.emit(now_ms, e);
         if let Some(r) = self.grafts.get_mut(graft_id) {
             r.last_trio_ms = Some(now_ms);
@@ -966,6 +986,7 @@ impl Controller {
                     if rep.restart || !rep.resets.is_empty() {
                         self.alert(now_ms, format!("counter reset detected ({} counters, restart = {}); totals stay latched", rep.resets.len(), rep.restart));
                     }
+                    self.record_kpi(now_ms);
                     self.after_scrape(plane, now_ms);
                 }
                 Err(e) => self.alert(now_ms, format!("stats scrape failed: {e}")),
@@ -1117,6 +1138,7 @@ impl Controller {
         tick.v_min = Some(self.profile.v_min);
         tick.t_min = Some(self.profile.t_min_s);
         tick.ttl_remaining_s = Some(rec.cert.expires_at_s.saturating_sub(now_ms / 1000));
+        tick.kpi = self.kpi.current();
         match decision {
             Decision::Ready(payload) => match promotion::sign(&payload, self.ledger.key()) {
                 Ok(rec_signed) => {

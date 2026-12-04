@@ -152,6 +152,16 @@ impl SimEnvoy {
         self.bump(&names.upstream_rq_fixed, to_fixed);
     }
 
+    /// Client traffic of one second as Envoy's KPI virtual clusters count it: requests and 2xx answers of the
+    /// affected and the unaffected cohort.
+    pub fn cohort_traffic(&mut self, affected: u64, affected_2xx: u64, unaffected: u64, unaffected_2xx: u64) {
+        let names = self.names.clone();
+        self.bump(&names.kpi_affected_total, affected);
+        self.bump(&names.kpi_affected_2xx, affected_2xx);
+        self.bump(&names.kpi_unaffected_total, unaffected);
+        self.bump(&names.kpi_unaffected_2xx, unaffected_2xx);
+    }
+
     /// The `(backend_buggy, backend_fixed)` weights of a route's weighted clusters, as Envoy reads them from
     /// the runtime keys `wg.retire.<route_id>.<cluster>` (template defaults 100 and 0).
     pub fn retire_split(&self, route_id: &str) -> (u64, u64) {

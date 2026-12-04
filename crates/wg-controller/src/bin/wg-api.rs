@@ -1,7 +1,7 @@
-﻿//! `wg-api` (D3b). HTTP behind the reverse proxy; no keys; every stateful call goes to wg-controller over
+//! `wg-api` (D3b). HTTP behind the reverse proxy; no keys; every stateful call goes to wg-controller over
 //! the fixed-schema RPC on a Unix socket.
 //!
-//! usage: wg-api --config wg-api.json --listen 0.0.0.0:8080 --rpc-socket /run/wg/controller.sock
+//! usage: wg-api --config wg-api.json --listen 0.0.0.0:8080 --rpc-socket /run/wg-rpc/controller.sock
 
 #![forbid(unsafe_code)]
 

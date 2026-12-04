@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | Hosted sandbox | `<sandbox URL>` | No |
 | Interactive replay (labeled REPLAY) | `<replay URL>` | No |
-| Local stack | `git clone … && make demo` (Docker; not implemented yet, gate GO-10a) | No |
+| Local stack | `git clone … && make demo` or `scripts\demo-up.ps1` (Docker; demo stand-in certificates, see `deploy/demo/README.md`; gate GO-10a not run on a clean machine yet) | No |
 
 ## What it does
 

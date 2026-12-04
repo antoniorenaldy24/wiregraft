@@ -118,6 +118,9 @@ pub struct Event {
     pub breaker: Option<BreakerView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ttl_remaining_s: Option<u64>,
+    /// Two-cohort KPI over the last 10 s (`crate::kpi`), on `observe_tick` and `canary` events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kpi: Option<crate::kpi::Kpi>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
     pub label: Label,
@@ -145,6 +148,7 @@ impl Event {
             activation: None,
             breaker: None,
             ttl_remaining_s: None,
+            kpi: None,
             detail: None,
             label: Label::Live,
         }

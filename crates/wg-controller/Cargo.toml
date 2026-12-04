@@ -20,6 +20,12 @@ path = "src/bin/wg-controller.rs"
 name = "wg-api"
 path = "src/bin/wg-api.rs"
 
+# Local `make demo` only (deploy/docker-compose.demo.yml): writes the demo configuration with an ephemeral
+# verifier key and stand-in certificates, then exits. Never copied into the controller or API images.
+[[bin]]
+name = "wg-demo-init"
+path = "src/bin/wg-demo-init.rs"
+
 [dependencies]
 graft-ir.workspace = true
 tokenizer.workspace = true

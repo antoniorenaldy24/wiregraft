@@ -1,6 +1,7 @@
 # Compose fragment for D3a (wg-controller) and D3b (wg-api). Not started in this repository: GO-9 is not
 # claimed until the VPS checks (docker inspect, /proc/<pid>/environ, findmnt, ss -lntp) are recorded
-# [VERIFY-BUILD].
+# [VERIFY-BUILD]. Socket paths, groups and modes are the ones deploy/docker-compose.demo.yml runs with
+# (deploy/demo/run-init.sh sets the directories up; tests/deploy_contract.rs checks both files agree).
 
 services:
   wg-controller:
@@ -10,6 +11,7 @@ services:
       target: controller
     image: wiregraft/wg-controller:dev
     user: "10020:10020"
+    group_add: ["10050", "10051"]   # wg-rpc (/run/wg-rpc), wg-dp (/run/wg)
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -29,13 +31,11 @@ services:
       - --ledger
       - /var/lib/wiregraft/ledger.jsonl
       - --rpc-socket
-      - /run/wg/controller.sock
-      - --tap-socket
-      - /run/wg/tap.sock
+      - /run/wg-rpc/controller.sock
       - --admin-socket
-      - /run/envoy/admin.sock
+      - /run/wg/envoy-admin.sock
       - --ecds-dir
-      - /etc/envoy/ecds
+      - /run/wg/ecds
       - --listener
       - envoy-live:8080
       - --reference
@@ -44,9 +44,8 @@ services:
       - backend-fixed:8080
     # Nothing published: the controller has no internet listener (REQ-CT-13). Unix sockets only.
     volumes:
-      - wg-sockets:/run/wg                 # shared with wg-api (RPC) and Envoy (tap)
-      - envoy-admin:/run/envoy:ro          # Envoy admin Unix socket, shared only with this container
-      - envoy-ecds:/etc/envoy/ecds         # option F watched directory
+      - wg-run:/run/wg                     # shared with Envoy only: admin socket, tap socket, ecds/ (option F)
+      - wg-rpc:/run/wg-rpc                 # shared with wg-api only: controller.sock
       - wg-ledger:/var/lib/wiregraft       # the ledger (transitions only, no raw bytes)
     secrets:
       - source: wg_ledger_key
@@ -63,13 +62,14 @@ services:
       target: api
     image: wiregraft/wg-api:dev
     user: "10030:10030"
+    group_add: ["10050"]             # wg-rpc only: never the Envoy admin socket
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment: {}
-    command: ["--config", "/etc/wiregraft/wg-api.json", "--listen", "0.0.0.0:8080", "--rpc-socket", "/run/wg/controller.sock"]
+    command: ["--config", "/etc/wiregraft/wg-api.json", "--listen", "0.0.0.0:8080", "--rpc-socket", "/run/wg-rpc/controller.sock"]
     volumes:
-      - wg-sockets:/run/wg
+      - wg-rpc:/run/wg-rpc
     # wg-api holds no keys and mounts nothing secret. The reverse proxy is the only peer that reaches it.
     networks: [wg-edge]
 
@@ -80,9 +80,8 @@ secrets:
     file: /run/wiregraft/ledger.key
 
 volumes:
-  wg-sockets:
-  envoy-admin:
-  envoy-ecds:
+  wg-run:
+  wg-rpc:
   wg-ledger:
 
 networks:

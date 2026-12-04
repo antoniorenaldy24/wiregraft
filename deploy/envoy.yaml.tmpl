@@ -9,7 +9,9 @@ node:
 
 admin:
   address:
-    pipe: { path: /run/wg/envoy-admin.sock, mode: 384 }   # 384 decimal = 0600 octal [VERIFY-BUILD]
+    # 432 decimal = 0660 octal: owner (Envoy) and the socket's group. /run/wg is a setgid directory whose
+    # group only Envoy and wg-controller hold (deploy/docker-compose.demo.yml); wg-api never mounts it.
+    pipe: { path: /run/wg/envoy-admin.sock, mode: 432 }
 
 layered_runtime:
   layers:
@@ -55,6 +57,24 @@ static_resources:
                   virtual_hosts:
                     - name: app
                       domains: ["*"]
+                      # Stats only (no routing effect): the two KPI cohorts of the guarded route (ui-console
+                      # design §14.4). First match wins, so canaries are counted apart from both cohorts.
+                      # Read by wg-controller as vhost.app.vcluster.<name>.upstream_rq_{total,2xx} [VERIFY-BUILD].
+                      virtual_clusters:
+                        - name: wg_canary
+                          headers:
+                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":method", string_match: { exact: "POST" } }
+                            - { name: x-wiregraft-canary, present_match: true }
+                        - name: wg_affected
+                          headers:
+                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":method", string_match: { exact: "POST" } }
+                            - { name: user-agent, string_match: { prefix: "app/4.2" } }
+                        - name: wg_unaffected
+                          headers:
+                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":method", string_match: { exact: "POST" } }
                       routes:
                         - name: guarded_items_post
                           match:
@@ -112,6 +132,7 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.tap.v3.Tap
                       common_config:
+#@if spike
                         static_config:
                           match: { any_match: true }                   # refined in §9.1 [VERIFY-BUILD: match vs match_config]
                           output_config:
@@ -119,15 +140,17 @@ static_resources:
                             max_buffered_tx_bytes: 4096
                             streaming: false                       # [VERIFY-BUILD] sink/streaming combination
                             sinks:
-#@if spike
                               # spike: no controller yet, so the tap writes files into the shared volume
                               - format: JSON_BODY_AS_BYTES
                                 file_per_tap:
                                   path_prefix: /run/wg/tap/tap
 #@else
-                              - format: PROTO_BINARY
-                                streaming_grpc:
-                                  grpc_service: { envoy_grpc: { cluster_name: wg_tap } }
+                        # Envoy 1.39.1 aborts at start-up on a static `streaming_grpc` tap sink ("panic: not
+                        # implemented", tap_config_base.cc:123; seen with the GO-14 pin). The tap is driven over
+                        # the admin socket instead: it captures nothing until the admin socket's holder
+                        # (wg-controller) POSTs /tap with config_id wg.tap and an output_config whose
+                        # max_buffered_rx_bytes is MAX_BODY (262144). No raw bytes reach a file [VERIFY-BUILD].
+                        admin_config: { config_id: wg.tap }
 #@endif
                   - name: wg.graft.slot1
                     disabled: true                                  # off by default; enabled per route
@@ -172,15 +195,6 @@ static_resources:
       load_assignment:
         cluster_name: wg_xds
         endpoints: [ { lb_endpoints: [ { endpoint: { address: { pipe: { path: /run/wg/xds.sock } } } } ] } ]
-    - name: wg_tap
-      type: STATIC
-      typed_extension_protocol_options:
-        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
-          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
-          explicit_http_config: { http2_protocol_options: {} }
-      load_assignment:
-        cluster_name: wg_tap
-        endpoints: [ { lb_endpoints: [ { endpoint: { address: { pipe: { path: /run/wg/tap.sock } } } } ] } ]
     - name: backend_buggy
       type: STRICT_DNS
       connect_timeout: 2s

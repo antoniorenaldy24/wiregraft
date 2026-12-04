@@ -1,0 +1,283 @@
+# WireGraft local demo stack: `make demo` or `scripts/demo-up.ps1` (they build the Wasm modules first).
+#
+#   docker compose -f deploy/docker-compose.demo.yml up -d --build      # UI on http://127.0.0.1:8088
+#
+# Start it from stopped (`down` first, as scripts/demo-up.ps1 does): run-init resets the socket directories
+# and must not run while the Envoys are up.
+#
+# Simulated client drift against our test backend. Certificates come from an ephemeral demo verifier key and
+# native-model checks (wg-demo-init); they are not GO-2 verification evidence. See deploy/demo/README.md.
+#
+# Users and groups (numeric, the images need not know them):
+#   10010 wg-demo-init   10020 wg-controller   10030 wg-api   10040 Envoy (live, ref)
+#   10060 backends       10070 drift generator 101 nginx (image default)
+#   gid 10050 wg-rpc: /run/wg-rpc (controller.sock), held by wg-controller and wg-api
+#   gid 10051 wg-dp:  /run/wg (envoy-admin.sock, ecds/), held by Envoy and wg-controller; never by wg-api
+# Ephemeral keys: the verifier key exists only in wg-demo-init's memory (only its public key is written); the
+# ledger key is generated at every start on wg-controller's own tmpfs (/run/secrets).
+name: wiregraft-demo
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+
+x-python: &python
+  image: python:3.12-slim-bookworm          # pin by digest before GO-10a [VERIFY-BUILD]
+  environment:
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONUNBUFFERED: "1"
+
+x-envoy: &envoy
+  image: envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4   # GO-14 pin
+  user: "10040:10051"
+  <<: *hardening
+  command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--concurrency", "2", "--log-level", "info"]
+  healthcheck:
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+    interval: 2s
+    timeout: 2s
+    retries: 30
+  depends_on:
+    run-init: { condition: service_completed_successfully }
+    backend-buggy: { condition: service_healthy }
+    backend-fixed: { condition: service_healthy }
+
+x-backend-health: &backend-health
+  test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read() != b'ok')"]
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  run-init:
+    <<: *python
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/bin/sh", "/deploy/demo/run-init.sh"]
+    network_mode: none
+    volumes:
+      - ./:/deploy:ro
+      - envoy-config:/etc/envoy
+      - wg-run:/run/wg
+      - wg-ref-run:/run/wg-ref
+      - wg-rpc:/run/wg-rpc
+      - demo-config:/etc/wiregraft
+
+  backend-buggy:
+    <<: [*python, *hardening]
+    user: "10060:10060"
+    command: ["python", "/app/server.py", "--mode", "buggy", "--spec", "/etc/wiregraft-openapi/sandbox-items.json", "--port", "8080"]
+    volumes:
+      - ./demo/backend:/app:ro
+      - ../ops/openapi:/etc/wiregraft-openapi:ro
+    healthcheck: *backend-health
+    networks: [dataplane]
+
+  backend-fixed:
+    <<: [*python, *hardening]
+    user: "10060:10060"
+    command: ["python", "/app/server.py", "--mode", "fixed", "--spec", "/etc/wiregraft-openapi/sandbox-items.json", "--port", "8080"]
+    volumes:
+      - ./demo/backend:/app:ro
+      - ../ops/openapi:/etc/wiregraft-openapi:ro
+    healthcheck: *backend-health
+    networks: [dataplane]
+
+  envoy-live:
+    <<: *envoy
+    volumes:
+      - { type: volume, source: envoy-config, target: /etc/envoy, read_only: true, volume: { nocopy: true } }
+      - wg-run:/run/wg
+      - ../target/wasm-artifacts:/etc/wg/modules:ro
+    ports:
+      - "127.0.0.1:18080:8080"              # manual probes: curl the guarded route yourself
+    networks: [dataplane, probe]
+
+  # The reference path (`envoy-ref`): the same rendered configuration with the slot left on wg-passthrough.
+  # Canaries compare against it, and wg-demo-init certifies its effective configuration (check 9).
+  envoy-ref:
+    <<: *envoy
+    volumes:
+      - { type: volume, source: envoy-config, target: /etc/envoy, read_only: true, volume: { nocopy: true } }
+      - wg-ref-run:/run/wg
+      - ../target/wasm-artifacts:/etc/wg/modules:ro
+    networks: [dataplane]
+
+  demo-init:
+    build:
+      context: ..
+      dockerfile: deploy/controller/Dockerfile
+      target: demo-init
+    image: wiregraft/wg-demo-init:dev
+    user: "10010:10010"
+    group_add: ["10051"]
+    <<: *hardening
+    network_mode: none
+    command:
+      - --out
+      - /etc/wiregraft
+      - --openapi
+      - /input/openapi/sandbox-items.json
+      - --catalog-ir
+      - /input/grafts/demo-normalize.json
+      - --modules
+      - /etc/wg/modules
+      - --policy-src
+      - /etc/wiregraft-policy
+      - --policy-dir
+      - /etc/wiregraft-policy
+      - --envoy-image-digest
+      - sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4
+      - --envoy-version
+      - 1.39.1
+      - --audience
+      - sandbox-room-1
+      - --ref-admin-socket
+      - /run/wg-ref/envoy-admin.sock
+    volumes:
+      - demo-config:/etc/wiregraft
+      - wg-ref-run:/run/wg-ref:ro
+      - ../ops/openapi:/input/openapi:ro
+      - ../ops/.kiro/specs/grafts:/input/grafts:ro
+      - ../policy:/etc/wiregraft-policy:ro
+      - ../target/wasm-artifacts:/etc/wg/modules:ro
+    depends_on:
+      run-init: { condition: service_completed_successfully }
+      envoy-ref: { condition: service_healthy }
+
+  wg-controller:
+    build:
+      context: ..
+      dockerfile: deploy/controller/Dockerfile
+      target: controller
+    image: wiregraft/wg-controller:dev
+    user: "10020:10020"
+    group_add: ["10050", "10051"]
+    <<: *hardening
+    # The RAM corpus ring must never reach disk (REQ-CT-10.2): no swap, no core dumps.
+    mem_limit: 1g
+    memswap_limit: 1g
+    ulimits:
+      core: 0
+    environment: {}                          # nothing secret in the environment; the binary refuses to start otherwise
+    tmpfs:
+      # The ledger key is generated here, inside D3a, at every start (ephemeral; it differs from the verifier
+      # key by construction). The ledger lives in RAM too: a new key could not verify an old chain.
+      - /run/secrets:uid=10020,gid=10020,mode=0700,size=64k,noexec,nosuid,nodev
+      - /var/lib/wiregraft:uid=10020,gid=10020,mode=0700,size=16m,noexec,nosuid,nodev
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - (umask 077; head -c 32 /dev/urandom > /run/secrets/wg_ledger_key); exec /usr/local/bin/wg-controller "$$@"
+      - wg-controller
+    # No --tap-socket: the template's tap is admin-driven and nothing bridges it to the JSON Lines receiver yet
+    # (deploy/demo/README.md, known limitations).
+    command:
+      - --config
+      - /etc/wiregraft/wg-controller.json
+      - --ledger-key
+      - /run/secrets/wg_ledger_key
+      - --ledger-keyid
+      - wg-ledger-demo
+      - --ledger
+      - /var/lib/wiregraft/ledger.jsonl
+      - --rpc-socket
+      - /run/wg-rpc/controller.sock
+      - --admin-socket
+      - /run/wg/envoy-admin.sock
+      - --ecds-dir
+      - /run/wg/ecds
+      - --listener
+      - envoy-live:8080
+      - --reference
+      - envoy-ref:8080
+      - --fixed-backend
+      - backend-fixed:8080
+    volumes:
+      - wg-run:/run/wg
+      - wg-rpc:/run/wg-rpc
+      - { type: volume, source: demo-config, target: /etc/wiregraft, read_only: true, volume: { nocopy: true } }
+      - ../policy:/etc/wiregraft-policy:ro   # edit revocations.toml here: the controller re-reads it every second
+      - ../target/wasm-artifacts:/etc/wg/modules:ro
+    healthcheck:
+      test: ["CMD", "test", "-S", "/run/wg-rpc/controller.sock"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      demo-init: { condition: service_completed_successfully }
+      envoy-live: { condition: service_healthy }
+      envoy-ref: { condition: service_healthy }
+    networks: [dataplane]                    # no published port: Unix sockets and the data plane only
+
+  wg-api:
+    build:
+      context: ..
+      dockerfile: deploy/controller/Dockerfile
+      target: api
+    image: wiregraft/wg-api:dev
+    user: "10030:10030"
+    group_add: ["10050"]
+    <<: *hardening
+    environment: {}
+    command: ["--config", "/etc/wiregraft/wg-api.json", "--listen", "0.0.0.0:8080", "--rpc-socket", "/run/wg-rpc/controller.sock"]
+    volumes:
+      - wg-rpc:/run/wg-rpc                   # never /run/wg: wg-api cannot reach Envoy admin or the ECDS files
+      - { type: volume, source: demo-config, target: /etc/wiregraft, read_only: true, volume: { nocopy: true } }
+      - ../policy:/etc/wiregraft-policy:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.1\\r\\nhost: wg-api\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      wg-controller: { condition: service_healthy }
+    networks: [edge]
+
+  ui:
+    image: nginxinc/nginx-unprivileged:1.27-alpine   # pin by digest before GO-10a [VERIFY-BUILD]
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    volumes:
+      - ../ui/dist:/usr/share/nginx/html:ro
+      - ./demo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8088:8080"
+    depends_on:
+      wg-api: { condition: service_healthy }
+    networks: [edge]
+
+  # Drift generator: 10 rps through envoy-live, 30% from the affected client label (user-agent app/4.2).
+  traffic:
+    <<: [*python, *hardening]
+    user: "10070:10070"
+    command: ["python", "/app/traffic.py", "--url", "http://envoy-live:8080/api/v1/items", "--rps", "10", "--affected-share", "0.3"]
+    volumes:
+      - ./demo/backend:/app:ro
+    depends_on:
+      wg-controller: { condition: service_healthy }
+    networks: [dataplane]
+
+# Plain named volumes. A tmpfs-typed volume would be unmounted, and emptied, whenever no container uses it,
+# so the one-shot run-init and wg-demo-init could not hand anything on. They hold no secret: sockets, ECDS
+# files and public configuration. The keys never touch them (ledger key: wg-controller's own tmpfs; verifier
+# key: wg-demo-init's memory). run-init clears sockets and ECDS files at every start;
+# `scripts/demo-up.ps1 -Down` (or `down -v`) removes the volumes.
+volumes:
+  envoy-config:
+  wg-run:
+  wg-ref-run:
+  wg-rpc:
+  demo-config:
+
+networks:
+  dataplane:
+    internal: true                           # Envoy, backends, controller, drift generator; no internet
+  edge: {}                                   # wg-api and the UI proxy
+  probe: {}                                  # only to publish envoy-live's listener on 127.0.0.1:18080

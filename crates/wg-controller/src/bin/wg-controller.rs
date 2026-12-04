@@ -1,10 +1,13 @@
-﻿//! `wg-controller` (D3a). Listens on Unix sockets only (RPC from wg-api, tap from Envoy); talks to Envoy
+//! `wg-controller` (D3a). Listens on Unix sockets only (RPC from wg-api, tap from Envoy); talks to Envoy
 //! admin over a Unix socket; no internet listener (REQ-CT-13). The ledger key is a Docker secret file.
 //!
 //! usage: wg-controller --config wg-controller.json --ledger-key /run/secrets/wg_ledger_key --ledger-keyid ID
-//!        --ledger /var/lib/wiregraft/ledger.jsonl --rpc-socket /run/wg/controller.sock
-//!        --tap-socket /run/wg/tap.sock --admin-socket /run/envoy/admin.sock --ecds-dir /etc/envoy/ecds
+//!        --ledger /var/lib/wiregraft/ledger.jsonl --rpc-socket /run/wg-rpc/controller.sock
+//!        [--tap-socket /run/wg/tap.sock] --admin-socket /run/wg/envoy-admin.sock --ecds-dir /run/wg/ecds
 //!        --listener HOST:PORT --reference HOST:PORT --fixed-backend HOST:PORT
+//!
+//! Paths match `deploy/envoy.yaml.tmpl` (admin socket, option F watched directory) and
+//! `deploy/docker-compose.demo.yml` (`tests/deploy_contract.rs`).
 
 #![forbid(unsafe_code)]
 
@@ -46,11 +49,15 @@ fn run(args: &[String]) -> Result<(), String> {
     let slot = routes.first().map(|r| r.slot_id.clone()).unwrap_or_else(|| "slot1".into());
     let ctl = Controller::new(cfg, ledger)?;
 
+    let ecds_dir = PathBuf::from(need("--ecds-dir")?);
+    if !ecds_dir.is_dir() {
+        return Err(format!("--ecds-dir {} is not a directory (Envoy's watched_directory must exist before Envoy starts)", ecds_dir.display()));
+    }
     let admin = need("--admin-socket")?;
     let tcp = |addr: String| -> Connector { Box::new(move || TcpStream::connect(&addr).map(|s| Box::new(s) as Box<dyn Duplex>)) };
     let plane = LivePlane {
         admin: Box::new(move || UnixStream::connect(&admin).map(|s| Box::new(s) as Box<dyn Duplex>)),
-        ecds: FileEcds::new(Path::new(&need("--ecds-dir")?), &slot),
+        ecds: FileEcds::new(&ecds_dir, &slot),
         graft: tcp(need("--listener")?),
         reference: tcp(need("--reference")?),
         fixed_backend: tcp(need("--fixed-backend")?),
@@ -60,9 +67,20 @@ fn run(args: &[String]) -> Result<(), String> {
     };
     let state = Arc::new(Mutex::new((ctl, plane)));
 
+    // Unix sockets are reachable by the owner and the socket's group only (0660). Each socket lives in a
+    // setgid directory whose group holds exactly its peers: /run/wg-rpc (wg-controller + wg-api) and /run/wg
+    // (wg-controller + Envoy), see deploy/docker-compose.demo.yml. Connecting needs write permission on the
+    // socket, so the umask default (0755) would refuse the peer with EACCES.
+    let bind = |path: &str| -> Result<UnixListener, String> {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::remove_file(path);
+        let l = UnixListener::bind(path).map_err(|e| format!("bind {path}: {e}"))?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660)).map_err(|e| format!("chmod 0660 {path}: {e}"))?;
+        Ok(l)
+    };
+
     let rpc_path = need("--rpc-socket")?;
-    let _ = std::fs::remove_file(&rpc_path);
-    let rpc = UnixListener::bind(&rpc_path).map_err(|e| format!("bind {rpc_path}: {e}"))?;
+    let rpc = bind(&rpc_path)?;
     let st = Arc::clone(&state);
     std::thread::spawn(move || {
         for stream in rpc.incoming().flatten() {
@@ -79,29 +97,14 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     });
 
-    let tap_path = need("--tap-socket")?;
-    let _ = std::fs::remove_file(&tap_path);
-    let tap = UnixListener::bind(&tap_path).map_err(|e| format!("bind {tap_path}: {e}"))?;
-    let st = Arc::clone(&state);
-    std::thread::spawn(move || {
-        for stream in tap.incoming().flatten() {
-            let st = Arc::clone(&st);
-            std::thread::spawn(move || {
-                use wg_controller::rpc::{read_line_capped, Line};
-                // A tap trace carries a body of up to MAX_BODY as base64 (~350 KiB at 256 KiB), so tap lines get
-                // their own 1 MiB cap, not the 64 KiB RPC request cap. An over-long line is drained and counted.
-                let mut r = std::io::BufReader::new(stream);
-                while let Ok(Some(line)) = read_line_capped(&mut r, wg_controller::tap::MAX_TAP_LINE) {
-                    if let Ok(mut g) = st.lock() {
-                        match line {
-                            Line::Data(mut bytes) => g.0.ingest_tap(&mut bytes, now_ms()),
-                            Line::TooLong => g.0.tap_line_too_long(),
-                        }
-                    }
-                }
-            });
-        }
-    });
+    // The tap receiver reads JSON Lines. Nothing in Envoy writes them yet: the template's tap is admin-driven
+    // (Envoy 1.39.1 aborts on a static `streaming_grpc` sink), and a /tap admin stream to JSON Lines bridge is
+    // `[VERIFY-BUILD]`. The local demo stack leaves the flag out.
+    if let Some(tap_path) = arg(args, "--tap-socket") {
+        let tap = bind(&tap_path)?;
+        let st = Arc::clone(&state);
+        spawn_tap_reader(tap, st);
+    }
 
     let mut last_rev = 0u64;
     loop {
@@ -118,6 +121,32 @@ fn run(args: &[String]) -> Result<(), String> {
             ctl.tick(plane, now);
         }
     }
+}
+
+#[cfg(unix)]
+type Shared = std::sync::Arc<std::sync::Mutex<(wg_controller::controller::Controller, wg_controller::live::LivePlane)>>;
+
+#[cfg(unix)]
+fn spawn_tap_reader(tap: std::os::unix::net::UnixListener, st: Shared) {
+    std::thread::spawn(move || {
+        for stream in tap.incoming().flatten() {
+            let st = std::sync::Arc::clone(&st);
+            std::thread::spawn(move || {
+                use wg_controller::rpc::{read_line_capped, Line};
+                // A tap trace carries a body of up to MAX_BODY as base64 (~350 KiB at 256 KiB), so tap lines get
+                // their own 1 MiB cap, not the 64 KiB RPC request cap. An over-long line is drained and counted.
+                let mut r = std::io::BufReader::new(stream);
+                while let Ok(Some(line)) = read_line_capped(&mut r, wg_controller::tap::MAX_TAP_LINE) {
+                    if let Ok(mut g) = st.lock() {
+                        match line {
+                            Line::Data(mut bytes) => g.0.ingest_tap(&mut bytes, now_ms()),
+                            Line::TooLong => g.0.tap_line_too_long(),
+                        }
+                    }
+                }
+            });
+        }
+    });
 }
 
 #[cfg(not(unix))]

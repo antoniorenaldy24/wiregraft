@@ -4,7 +4,8 @@
 Stdlib only. Directives are whole lines: ``#@if NAME``, ``#@if !NAME``,
 ``#@else``, ``#@endif``. Placeholders are double-brace KEY tokens.
 
-Defaults: ECDS Option G (ads_config) and streaming_grpc tap sink.
+Defaults: ECDS Option G (ads_config) and the admin-driven tap (``admin_config``;
+Envoy 1.39.1 aborts at start-up on a static streaming_grpc sink).
 ``--spike`` switches to ECDS Option F (path_config_source + watched_directory),
 the file_per_tap sink, the h2c cluster and the second guarded route.
 ``--ecds f`` selects Option F without the rest of the spike changes.
@@ -35,8 +36,10 @@ ROLE_DEFAULTS = {
 COMMON = {
     "LISTEN_PORT": "8080",
     "MODULE_DIR": "/etc/wg/modules",
+    # ECDS Option F. The file holds JSON and Envoy picks its parser by extension, so it is `.json`, the
+    # name wg-controller's FileEcds writes (crates/wg-controller/src/ecds.rs, `ecds_file_name`).
     "ECDS_DIR": "/run/wg/ecds",
-    "ECDS_PATH": "/run/wg/ecds/wg.graft.slot1.yaml",
+    "ECDS_PATH": "/run/wg/ecds/wg.graft.slot1.json",
     "H2_HOST": "echo",
     "H2_PORT": "8082",
 }

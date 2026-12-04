@@ -48,6 +48,16 @@ fn strip_volatile(v: &Value) -> Value {
                 if matches!(k.as_str(), "last_updated" | "version_info") {
                     continue;
                 }
+                // `node.extensions` is the binary's extension registry, listed in an order that differs between
+                // two processes of the same image (seen on the GO-14 pin, 1.39.1). It is not configuration, and
+                // the certificate pins the image itself (`runtime.envoy_image_digest`).
+                if k == "node" {
+                    if let Value::Object(node) = x {
+                        let kept: serde_json::Map<String, Value> = node.iter().filter(|(nk, _)| nk.as_str() != "extensions").map(|(nk, nv)| (nk.clone(), nv.clone())).collect();
+                        out.insert(k.clone(), strip_volatile(&Value::Object(kept)));
+                        continue;
+                    }
+                }
                 out.insert(k.clone(), strip_volatile(x));
             }
             Value::Object(out)
@@ -97,6 +107,19 @@ pub const UNSOURCED_PREFIX: &str = "unsourced.";
 pub const CLUSTER_BUGGY: &str = "backend_buggy";
 pub const CLUSTER_FIXED: &str = "backend_fixed";
 
+/// The virtual host of the guarded route and its KPI virtual clusters (`deploy/envoy.yaml.tmpl`). Virtual
+/// clusters only produce stats; they never change routing. `wg_canary` matches first, so the controller's own
+/// canaries are in neither cohort.
+pub const VHOST: &str = "app";
+pub const VCLUSTER_AFFECTED: &str = "wg_affected";
+pub const VCLUSTER_UNAFFECTED: &str = "wg_unaffected";
+pub const VCLUSTER_CANARY: &str = "wg_canary";
+
+/// `vhost.<vhost>.vcluster.<vcluster>.<stat>`, Envoy's name for a virtual-cluster stat.
+pub fn vcluster_stat(vcluster: &str, stat: &str) -> String {
+    format!("vhost.{VHOST}.vcluster.{vcluster}.{stat}")
+}
+
 /// `wasmcustom.wg.healthy_mt_{a,b,c,d}`: one per IR media type, as `wg.healthy_mt_*` in the interpreters.
 const HEALTHY_SUFFIX: [&str; 4] = ["a", "b", "c", "d"];
 
@@ -128,6 +151,12 @@ pub struct StatNames {
     pub acted_upstream_rejected: String,
     /// Process uptime: a decrease means Envoy restarted and every counter reset.
     pub uptime: String,
+    /// KPI cohorts (ui-console design §14.4): upstream requests and 2xx answers per virtual cluster. They feed
+    /// the `kpi` field of events only, never a gate, so they are not in `counters()`.
+    pub kpi_affected_total: String,
+    pub kpi_affected_2xx: String,
+    pub kpi_unaffected_total: String,
+    pub kpi_unaffected_2xx: String,
 }
 
 impl Default for StatNames {
@@ -151,6 +180,10 @@ impl Default for StatNames {
             acted: w("acted"),
             acted_upstream_rejected: w("acted_upstream_rejected"),
             uptime: "server.uptime".into(),
+            kpi_affected_total: vcluster_stat(VCLUSTER_AFFECTED, "upstream_rq_total"),
+            kpi_affected_2xx: vcluster_stat(VCLUSTER_AFFECTED, "upstream_rq_2xx"),
+            kpi_unaffected_total: vcluster_stat(VCLUSTER_UNAFFECTED, "upstream_rq_total"),
+            kpi_unaffected_2xx: vcluster_stat(VCLUSTER_UNAFFECTED, "upstream_rq_2xx"),
         }
     }
 }
@@ -190,5 +223,31 @@ impl StatNames {
             &self.acted,
             &self.acted_upstream_rejected,
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn dump(extensions: Value, cluster: &str) -> Value {
+        json!({"configs": [
+            {"@type": "type.googleapis.com/envoy.admin.v3.BootstrapConfigDump", "bootstrap": {"node": {"id": "wiregraft-envoy", "cluster": "wiregraft", "extensions": extensions, "user_agent_name": "envoy"}}, "last_updated": "2026-12-04T05:51:43Z"},
+            {"@type": "type.googleapis.com/envoy.admin.v3.ClustersConfigDump", "static_clusters": [{"cluster": {"name": cluster}, "last_updated": "2026-12-04T05:51:44Z"}]},
+        ]})
+    }
+
+    #[test]
+    fn the_extension_registry_order_does_not_change_the_effective_config() {
+        let a = dump(json!([{"name": "auto", "category": "envoy.thrift_proxy.transports"}, {"name": "envoy.router", "category": "envoy.filters.http"}]), "backend_buggy");
+        let b = dump(json!([{"name": "envoy.router", "category": "envoy.filters.http"}, {"name": "auto", "category": "envoy.thrift_proxy.transports"}]), "backend_buggy");
+        assert_eq!(effective_config_sha256(&a).ok(), effective_config_sha256(&b).ok());
+        // Everything else in the node and the configuration still counts.
+        let other_cluster = dump(json!([]), "backend_other");
+        assert_ne!(effective_config_sha256(&a).ok(), effective_config_sha256(&other_cluster).ok());
+        let mut other_node = a.clone();
+        other_node["configs"][0]["bootstrap"]["node"]["id"] = json!("someone-else");
+        assert_ne!(effective_config_sha256(&a).ok(), effective_config_sha256(&other_node).ok());
     }
 }

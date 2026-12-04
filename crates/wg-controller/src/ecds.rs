@@ -119,6 +119,9 @@ pub enum FileStep {
     Rename,
 }
 
+/// Mode of an option F file: `0640` (Envoy reads it as a member of the directory's group).
+pub const FILE_MODE: u32 = 0o640;
+
 /// Option F: write the resource to a temporary file in the watched directory, sync it, then rename it over
 /// the target. Envoy reloads on the move, so it only ever sees a complete file.
 #[derive(Debug, Clone)]
@@ -129,9 +132,16 @@ pub struct FileEcds {
     pub pushes: u64,
 }
 
+/// The option F file of a slot: `wg.graft.<slot_id>.json`. The content is JSON and Envoy picks the parser by
+/// extension, so the extension is `.json`; `deploy/render_envoy.py` (`ECDS_PATH`) names the same file
+/// (`tests/deploy_contract.rs`).
+pub fn ecds_file_name(slot_id: &str) -> String {
+    format!("{}.json", resource_name(slot_id))
+}
+
 impl FileEcds {
     pub fn new(dir: &Path, slot_id: &str) -> FileEcds {
-        FileEcds { dir: dir.to_path_buf(), file_name: format!("{}.json", resource_name(slot_id)), fail_once: None, pushes: 0 }
+        FileEcds { dir: dir.to_path_buf(), file_name: ecds_file_name(slot_id), fail_once: None, pushes: 0 }
     }
 
     pub fn target(&self) -> PathBuf {
@@ -161,6 +171,13 @@ impl FileEcds {
             return self.fault(FileStep::Write);
         }
         f.write_all(bytes).map_err(|e| format!("write: {e}"))?;
+        // Envoy reads the file through the watched directory's group, so the mode must not depend on this
+        // process's umask: owner read-write, group read, nothing for others (FILE_MODE).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(fs::Permissions::from_mode(FILE_MODE)).map_err(|e| format!("chmod: {e}"))?;
+        }
         self.fault(FileStep::Sync)?;
         f.sync_all().map_err(|e| format!("sync: {e}"))
     }
