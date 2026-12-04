@@ -22,7 +22,24 @@ WG_API_PROXY=http://127.0.0.1:8080 npm run dev  # also proxy a local wg-api on t
 
 ## Layout and states
 
-Header strip (mode chip, mini timeline with segment timings and §14.7 budgets, Affected and Unaffected KPI tiles with n over the 10 s window, room box) · stage 60% (EKG of the two cohorts from the events' `kpi`, event markers, replay transport) · context panel 40% (one panel per state) · drawer (Probe, Try to cheat, Evidence, Catalog). Each state shows those four regions plus one primary action, so at most five primary objects (tested for every replay position).
+V3 bento layout (Figma "V3 Swiss Surgical Instrument", handoffs 01 and 02):
+
+- **Spine** (left): the mini timeline as a vertical detent dial (Break → Detect → Plan → Verify → Dry run → Approve → Graft → Retire, with segment timings and §14.7 budgets), the theme switch and the event-stream LED (LIVE, SYNC, RETRY, STOP, REPLAY, OFF).
+- **Header ribbon**: title, room and pairing code, mode chip (state, mode, tier), idle timer and 30-minute cap, theme switch, "Challenge Layer 2" (the real cheat endpoint).
+- **Stage** (left column, `minmax(0, 1.9fr)`): Envoy WASM cartridge (wire lens, hex diff of the catalog demo vector, slot map from the certificate) and the waveform (EKG of the two cohorts from the events' `kpi`, phase bands from the milestones, event markers, event tape, replay transport).
+- **Right column** (440 px): cohort health gauges (Affected and Unaffected success with n over the 10 s window) and the context panel as the action deck (one panel per state, its primary action at the bottom, secondary keys that open the drawer).
+- **Drawer** (below): Probe, Try to cheat, Evidence, Catalog.
+
+The spine and the gauges carry the header strip's timeline and KPIs (`data-part-of="header-strip"`), so each state still shows header strip, stage, context panel, drawer and one primary action: at most five primary objects (tested for every replay position). Below 1100 px the spine becomes a top bar and the bento grid a single column; the cartridge, waveform and gauges also adapt to their own width (container queries).
+
+Theme and status are attributes, and every color is a custom property in `src/styles.css` (no inline styles, CSP `style-src 'self'`):
+
+- `data-theme="ceramic" | "obsidian"` on the root and on `<html>`. The choice lives in React memory only (no Web Storage); until the user picks, it follows `prefers-color-scheme`.
+- `data-status="idle" | "blocked" | "observe" | "passed" | "retired"` (`envoyStatus` in `src/state/selectors.ts`): S0 idle, S1–S2 and E1/E3 blocked, S3 and E2 observe (dashed), S4 passed, S6 retired. A Layer 2 answer the user just asked for shows as blocked on the cartridge and the deck until "Back to S4"; the state itself does not change.
+- Fonts: the stacks name a locally installed Instrument Sans or JetBrains Mono first, then system fonts. Nothing is downloaded (CSP `font-src 'self'`).
+- Muted text is darker (Ceramic) or lighter (Obsidian) than the Figma tokens, and signal colors used as text have darker "ink" variants, to keep 4.5:1 contrast on wells and tints.
+
+Every value in the V3 components comes from the event stream or from the certificate and promotion record it names. Request bodies in the cartridge are the catalog demo vector and say so. Figma values with no source in the events are not shown: client user-agent labels, splice latency, restart and PID counters, "0 dropped" counts, upstream status codes per cohort, and the other cheat vectors (bad signature, expired TTL), which wg-api does not offer.
 
 States come from `src/state/view.ts` (a pure fold) and `src/state/selectors.ts`: S0 Start, S1 Incident, S2 Evidence, S3 Dry run, S4 Grafted, S6 Retired, E1 Counterexample, E2 Veto, E3 Breaker. Approve is enabled only after `promotion_ready` for the followed graft, with no later veto, breaker trip or A2.
 
