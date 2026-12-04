@@ -2,21 +2,46 @@
  * Drawer (§14.5): Probe, Try to cheat, Evidence, Catalog. Keyboard operable (§14.8): the toggle is a
  * button, the tabs follow the WAI-ARIA tabs pattern (arrow keys, Home, End), Escape closes the drawer.
  */
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { DecodedEnvelope } from "../api/dsse";
 import type { Loadable } from "../app/loadable";
 import type { Evidence } from "../app/useEvidence";
 import type { OperatingRoom } from "../app/useOperatingRoom";
 import { CATALOG_ROWS, DEMO_BODY_BEFORE, T } from "../strings";
-import { clip, Notice, ResultBadge, shortHash, Verdict } from "./common";
+import { clip, liveRoom, Notice, ResultBadge, shortHash, Verdict } from "./common";
 
 const REPO = (import.meta.env.VITE_WG_REPO_URL as string | undefined) ?? "https://github.com/antoniorenaldy24/wiregraft";
 const REPO_URL = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._/-]+$/.test(REPO) ? REPO.replace(/\/+$/, "") : "https://github.com/antoniorenaldy24/wiregraft";
 
 export const MAX_PROBE_BYTES = 16 * 1024;
 
-type TabKey = "probe" | "cheat" | "evidence" | "catalog";
+export type DrawerTab = "probe" | "cheat" | "evidence" | "catalog";
+type TabKey = DrawerTab;
+
+/** Drawer state, owned by the page so other regions (deck keys, event tape) can open it at a tab. */
+export interface DrawerControl {
+  readonly open: boolean;
+  readonly tab: DrawerTab;
+  /** Increments on every `show`, so the drawer moves focus to the requested tab once. */
+  readonly focusSeq: number;
+  readonly setOpen: (open: boolean) => void;
+  readonly setTab: (tab: DrawerTab) => void;
+  readonly show: (tab: DrawerTab) => void;
+}
+
+export function useDrawer(): DrawerControl {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<DrawerTab>("probe");
+  const [focusSeq, setFocusSeq] = useState(0);
+  const show = useCallback((t: DrawerTab) => {
+    setTab(t);
+    setOpen(true);
+    setFocusSeq((n) => n + 1);
+  }, []);
+  return { open, tab, focusSeq, setOpen, setTab, show };
+}
+
 const TABS: readonly { key: TabKey; label: string }[] = [
   { key: "probe", label: T.tabProbe },
   { key: "cheat", label: T.tabCheat },
@@ -35,10 +60,6 @@ export function checkProbeBody(text: string): { readonly ok: true; readonly byte
   } catch (e) {
     return { ok: false, bytes, reason: T.probeInvalid(e instanceof SyntaxError ? e.message.slice(0, 200) : "parse error") };
   }
-}
-
-function liveRoom(or: OperatingRoom): boolean {
-  return !or.replaying && or.room !== null && or.page.view.milestones.break !== undefined;
 }
 
 function ProbeTab({ or }: { readonly or: OperatingRoom }) {
@@ -234,12 +255,19 @@ function CatalogTab() {
   );
 }
 
-export function Drawer({ or, evidence }: { readonly or: OperatingRoom; readonly evidence: Evidence }) {
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<TabKey>("probe");
+export function Drawer({ or, evidence, control }: { readonly or: OperatingRoom; readonly evidence: Evidence; readonly control: DrawerControl }) {
+  const { open, tab, setOpen, setTab, focusSeq } = control;
   const toggleRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
+  const focused = useRef(0);
   const base = useId();
+
+  // Opened from another region: move focus to the requested tab once (focus also scrolls it into view).
+  useEffect(() => {
+    if (focusSeq === focused.current) return;
+    focused.current = focusSeq;
+    tabRefs.current[tab]?.focus();
+  }, [focusSeq, tab]);
 
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const i = TABS.findIndex((t) => t.key === tab);
@@ -264,7 +292,7 @@ export function Drawer({ or, evidence }: { readonly or: OperatingRoom; readonly 
   };
 
   return (
-    <section className={open ? "drawer drawer--open" : "drawer"} data-primary-object="drawer" aria-labelledby={`${base}-toggle`}>
+    <section className={open ? "card drawer drawer--open" : "card drawer"} data-primary-object="drawer" aria-labelledby={`${base}-toggle`}>
       <button
         ref={toggleRef}
         id={`${base}-toggle`}
@@ -273,7 +301,7 @@ export function Drawer({ or, evidence }: { readonly or: OperatingRoom; readonly 
         aria-expanded={open}
         aria-controls={`${base}-body`}
         onClick={() => {
-          setOpen((o) => !o);
+          setOpen(!open);
         }}
       >
         <span aria-hidden="true">{open ? "▾" : "▸"}</span> {T.drawerToggle}: {TABS.map((t) => t.label).join(" · ")}

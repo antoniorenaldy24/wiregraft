@@ -14,7 +14,7 @@ import type { GraftEvidence } from "../contracts";
 import { promotionRuleHolds } from "../state/selectors";
 import { T, TIER_NAME } from "../strings";
 import { ByteDiff } from "./ByteDiff";
-import { Facts, Notice, ResultBadge } from "./common";
+import { ActionRow, Facts, MonoPill, Notice, ResultBadge } from "./common";
 
 export function ttlText(cert: GraftEvidence | null): string {
   if (!cert) return "…";
@@ -36,7 +36,8 @@ export function ApprovalCard({ or, evidence, onReject }: { readonly or: Operatin
   const promo = evidence.promotion.state === "ok" ? evidence.promotion.value : null;
   const graft = evidence.graft.state === "ok" ? evidence.graft.value : null;
   const tier = v.tier ? TIER_NAME[v.tier] : "…";
-  const title = T.approvalTitle(tier, cert?.payload.route_scope.method ?? "…", cert?.payload.route_scope.path ?? "…", ttlText(cert?.payload ?? null));
+  const ttl = ttlText(cert?.payload ?? null);
+  const title = T.approvalTitle(tier, cert?.payload.route_scope.method ?? "…", cert?.payload.route_scope.path ?? "…", ttl);
 
   const bindingProblem =
     cert && v.graftId !== null && cert.payload.graft_id !== v.graftId
@@ -70,7 +71,7 @@ export function ApprovalCard({ or, evidence, onReject }: { readonly or: Operatin
   return (
     <article className="approval" aria-labelledby="approval-title" data-testid="approval-card">
       <div className="panel-head">
-        <h2 id="approval-title">
+        <h2 id="approval-title" className="deck-title">
           {title.before}
           <code>{title.code}</code>
           {title.after}
@@ -80,6 +81,7 @@ export function ApprovalCard({ or, evidence, onReject }: { readonly or: Operatin
       <p className="demo-approval">
         <span aria-hidden="true">⚑</span> {T.demoApproval}
       </p>
+      {cert ? <MonoPill>{`${cert.payload.route_scope.method} ${cert.payload.route_scope.path} · ${ttl}`}</MonoPill> : null}
       {evidence.cert.state === "loading" || evidence.promotion.state === "loading" ? <Notice kind="info">{T.approvalLoading}</Notice> : null}
       {evidence.cert.state === "error" ? <Notice kind="error">{`${T.certUnavailable}: ${evidence.cert.reason}`}</Notice> : null}
       {evidence.promotion.state === "error" ? <Notice kind="error">{evidence.promotion.reason}</Notice> : null}
@@ -88,29 +90,35 @@ export function ApprovalCard({ or, evidence, onReject }: { readonly or: Operatin
         rows={[
           [T.approvalBehavior, graft?.behaviorSentence ?? (evidence.graft.state === "error" ? evidence.graft.reason : "…")],
           [T.approvalNiid, cert ? niidLine(cert.payload) : "…"],
-          [
-            T.approvalDryRun,
-            record ? (
-              <ul className="inline-list">
-                <li>{T.approvalWindow(record.window_s)}</li>
-                <li>{T.approvalWouldAct(record.would_act_decided)}</li>
-                <li>{T.approvalVetoes(record.vetoes)}</li>
-                {record.healthy_per_scope.map((h) => (
-                  <li key={`${h.method} ${h.media_type}`}>{T.approvalHealthy(h.method, h.media_type, h.count)}</li>
-                ))}
-                <li>{T.approvalTraffic(record.traffic_label)}</li>
-              </ul>
-            ) : (
-              "…"
-            ),
-          ],
-          [T.ttl, cert ? T.ttlValue(cert.payload.lifecycle.expires_at) : "…"],
         ]}
       />
-      <h3 className="sub">{T.approvalByteDiff}</h3>
-      <ByteDiff />
+      <section className="well" aria-labelledby="approval-bytediff">
+        <h3 id="approval-bytediff" className="eyebrow">
+          {T.approvalByteDiff}
+        </h3>
+        <ByteDiff />
+      </section>
+      <section aria-labelledby="approval-record">
+        <h3 id="approval-record" className="eyebrow">
+          {T.approvalDryRun}
+        </h3>
+        {record ? (
+          <ul className="stat-list">
+            <li>{T.approvalWindow(record.window_s)}</li>
+            <li>{T.approvalWouldAct(record.would_act_decided)}</li>
+            <li>{T.approvalVetoes(record.vetoes)}</li>
+            {record.healthy_per_scope.map((h) => (
+              <li key={`${h.method} ${h.media_type}`}>{T.approvalHealthy(h.method, h.media_type, h.count)}</li>
+            ))}
+            <li>{T.approvalTraffic(record.traffic_label)}</li>
+          </ul>
+        ) : (
+          <p className="hint">…</p>
+        )}
+      </section>
+      <Facts rows={[[T.ttl, cert ? T.ttlValue(cert.payload.lifecycle.expires_at) : "…"]]} />
       <p className="no-harm">
-        <strong>{T.noHarm}</strong>
+        <span aria-hidden="true">ⓘ</span> <strong>{T.noHarm}</strong>
       </p>
       {room ? <p className="hint">{T.pairingIncluded(room.info.pairingCode)}</p> : null}
       {cert && promo ? <p className="hint">{T.hashChecked}</p> : null}
@@ -121,14 +129,14 @@ export function ApprovalCard({ or, evidence, onReject }: { readonly or: Operatin
       {or.approval.status === "error" ? (
         <Notice kind="error">{`${T.apiError(or.approval.error.status, or.approval.error.code, or.approval.error.detail)}${or.approval.error.check > 0 ? ` (${T.cheatCheck(or.approval.error.check)})` : ""}`}</Notice>
       ) : null}
-      <div className="button-row">
-        <button type="button" className="primary" onClick={approve} disabled={!canApprove} data-primary-object="primary-action">
+      <ActionRow>
+        <button type="button" className="keycap keycap--primary" onClick={approve} disabled={!canApprove} data-primary-object="primary-action">
           {T.approveButton}
         </button>
-        <button type="button" onClick={onReject} disabled={pending}>
+        <button type="button" className="keycap keycap--secondary" onClick={onReject} disabled={pending}>
           {T.rejectButton}
         </button>
-      </div>
+      </ActionRow>
     </article>
   );
 }

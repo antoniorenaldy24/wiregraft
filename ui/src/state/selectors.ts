@@ -120,6 +120,69 @@ export function timeline(v: RoomView): TimelineStep[] {
   });
 }
 
+/**
+ * The Envoy cartridge highlight of the V3 layout (handoff rules 1–4), chosen from the shown state only:
+ * S1–S2 and E1/E3 blocked (red), S3 and E2 observe (amber, dashed), S4 passed (green), S6 retired (teal),
+ * and blocked while the page shows a Layer 2 rejection the user just asked for. S0 has no graft (neutral).
+ */
+export type EnvoyStatus = "idle" | "blocked" | "observe" | "passed" | "retired";
+
+export function envoyStatus(screen: Screen, showingLayer2Rejection: boolean): EnvoyStatus {
+  if (showingLayer2Rejection) return "blocked";
+  switch (screen) {
+    case "S0":
+      return "idle";
+    case "S1":
+    case "S2":
+    case "E1":
+    case "E3":
+      return "blocked";
+    case "S3":
+    case "E2":
+      return "observe";
+    case "S4":
+      return "passed";
+    case "S6":
+      return "retired";
+  }
+}
+
+export type BandKind = "incident" | "dry_run" | "enforce" | "retired";
+
+export interface PhaseBand {
+  readonly kind: BandKind;
+  readonly startMs: number;
+  /** `null`: the phase is still open at the latest event. */
+  readonly endMs: number | null;
+}
+
+function ms(at: At | null | undefined): number | null {
+  if (!at) return null;
+  const t = Date.parse(at.ts);
+  return Number.isFinite(t) ? t : null;
+}
+
+function firstOf(...xs: (number | null)[]): number | null {
+  return xs.find((x) => x !== null) ?? null;
+}
+
+/** Phases of the run on the waveform's time axis, from the milestones the event stream reported. */
+export function phaseBands(v: RoomView): PhaseBand[] {
+  const m = v.milestones;
+  const endedMs = ms(v.ended?.at);
+  const ungraftMs = ms(v.ungraft?.at);
+  const dryMs = ms(m.dry_run_start);
+  const graftMs = ms(m.graft);
+  const out: PhaseBand[] = [];
+  const incidentMs = firstOf(ms(m.break), ms(m.detect));
+  if (incidentMs !== null) out.push({ kind: "incident", startMs: incidentMs, endMs: firstOf(dryMs, graftMs, endedMs) });
+  if (dryMs !== null) out.push({ kind: "dry_run", startMs: dryMs, endMs: firstOf(graftMs, ungraftMs, endedMs) });
+  if (graftMs !== null) out.push({ kind: "enforce", startMs: graftMs, endMs: firstOf(ungraftMs, endedMs) });
+  const retiredMs = firstOf(ungraftMs, endedMs);
+  if (v.ended && retiredMs !== null) out.push({ kind: "retired", startMs: retiredMs, endMs: null });
+  return out.filter((b) => b.endMs === null || b.endMs >= b.startMs);
+}
+
 /** The badge for a shown result: replay shows everything as Replay and keeps the original label. */
 export function resultLabel(label: EventLabel | null, replay: boolean): { readonly badge: EventLabel; readonly original: EventLabel | null } {
   if (replay) return { badge: "Replay", original: label === "Replay" ? null : label };

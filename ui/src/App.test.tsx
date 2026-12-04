@@ -343,6 +343,103 @@ describe("replay", () => {
   });
 });
 
+describe("V3 layout", () => {
+  it("switches Ceramic and Obsidian in React memory only", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const { user, container } = renderApp();
+    const app = document.querySelector(".app")!;
+    expect(app).toHaveAttribute("data-theme", "ceramic");
+    expect(document.documentElement).toHaveAttribute("data-theme", "ceramic");
+    await user.click(screen.getByRole("button", { name: T.themeObsidian }));
+    expect(app).toHaveAttribute("data-theme", "obsidian");
+    expect(document.documentElement).toHaveAttribute("data-theme", "obsidian");
+    expect(screen.getByRole("button", { name: T.themeObsidianLong })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: T.themeCeramicLong }));
+    expect(app).toHaveAttribute("data-theme", "ceramic");
+    expect(screen.getByRole("button", { name: T.themeCeramic })).toHaveAttribute("aria-pressed", "true");
+    expect(setItem).not.toHaveBeenCalled();
+    await a11y(container);
+  });
+
+  it("highlights the Envoy cartridge per state and shows the cohort change from the events", async () => {
+    const { user } = renderApp();
+    await user.click(await screen.findByRole("button", { name: /Watch replay: Sample sandbox run/ }));
+    const slider = await screen.findByRole("slider", { name: T.replayScrub });
+    const max = Number(slider.getAttribute("max"));
+    const seen: Record<string, string[]> = {};
+    for (let p = 0; p <= max; p += 1) {
+      fireEvent.change(slider, { target: { value: String(p) } });
+      const s = currentScreen() ?? "";
+      const status = document.querySelector(".cartridge")?.getAttribute("data-status") ?? "";
+      const list = (seen[s] ??= []);
+      if (!list.includes(status)) list.push(status);
+    }
+    expect(seen).toEqual({ S0: ["idle"], S1: ["blocked"], S2: ["blocked"], S3: ["observe"], S4: ["passed"], S6: ["retired"] });
+    expect(screen.getByTestId("kpi-affected")).toHaveTextContent("99% success");
+    expect(screen.getByText(T.kpiChange("31%", "99%"))).toBeInTheDocument();
+  });
+
+  it("opens the drawer at Evidence from the deck and from the event tape, with focus on the tab", async () => {
+    const { user } = renderApp();
+    await user.click(await screen.findByRole("button", { name: /Watch replay: Sample sandbox run/ }));
+    const slider = await screen.findByRole("slider", { name: T.replayScrub });
+    fireEvent.change(slider, { target: { value: slider.getAttribute("max")! } });
+    expect(currentScreen()).toBe("S6");
+    const toggle = screen.getByRole("button", { name: /^Drawer:/ });
+    await user.click(screen.getByRole("button", { name: T.openEvidence }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const tab = screen.getByRole("tab", { name: T.tabEvidence });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => {
+      expect(tab).toHaveFocus();
+    });
+    await user.keyboard("{Escape}");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+    await user.click(screen.getAllByRole("button", { name: /^#\d+ Retired/ })[0]!);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: T.tabEvidence })).toHaveFocus();
+    });
+  });
+
+  it("Challenge Layer 2 shows the controller's real 403 in the deck and flips the cartridge to blocked until Back", async () => {
+    const { fake, run, at } = liveRun();
+    const { user, container } = renderApp(fake);
+    const start = await screen.findByRole("button", { name: T.startAction });
+    await waitFor(() => {
+      expect(start).toBeEnabled();
+    });
+    await user.click(start);
+    await screen.findByText(PAIRING);
+    act(() => {
+      fake.emit(run.slice(0, at((e) => e.type === "retire_progress")));
+    });
+    await waitFor(() => {
+      expect(currentScreen()).toBe("S4");
+    });
+    const cartridge = () => document.querySelector(".cartridge");
+    expect(cartridge()).toHaveAttribute("data-status", "passed");
+
+    await user.click(screen.getByRole("button", { name: T.challengeLayer2 }));
+    await screen.findByRole("heading", { name: T.layer2Title });
+    expect(fake.last("POST", "/api/v1/sandbox/room-1/cheat")).toBeDefined();
+    expect(cartridge()).toHaveAttribute("data-status", "blocked");
+    expect(screen.getByTestId("envoy-banner")).toHaveTextContent("HTTP 403 TIER_MISMATCH (Layer 2 check 2)");
+    expect(screen.getByRole("button", { name: T.challengeRejected(403) })).toBeInTheDocument();
+    // The state itself did not change: the graft still enforces.
+    expect(currentScreen()).toBe("S4");
+    expect(screen.getByTestId("mode-chip")).toHaveTextContent("Enforcing");
+    expect(primaryObjects()).toBeLessThanOrEqual(5);
+    expect(forbiddenIn(pageText())).toEqual([]);
+    await a11y(container);
+
+    await user.click(screen.getByRole("button", { name: T.backTo("S4") }));
+    expect(screen.getByRole("heading", { name: T.graftedTitle })).toBeInTheDocument();
+    expect(cartridge()).toHaveAttribute("data-status", "passed");
+  });
+});
+
 describe("drawer keyboard", () => {
   it("opens from its button, moves between tabs with arrows, Home and End, and closes with Escape", async () => {
     const { user } = renderApp();
