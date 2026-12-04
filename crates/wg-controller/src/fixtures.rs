@@ -14,7 +14,7 @@ use crate::controller::{CatalogEntry, Controller, ControllerConfig};
 use crate::ecds::WasmModule;
 use crate::envoy::effective_config_sha256;
 use crate::ledger::{Ledger, LedgerKey};
-use crate::plugin::all_modes;
+use crate::plugin::{all_modes, PluginContext};
 use crate::policyfile::{Approvers, KeyedApprover};
 use crate::profile::{profile, ProfileName};
 use crate::sim::SimEnvoy;
@@ -170,6 +170,15 @@ pub struct CertSpec {
     pub effective_config_sha256: String,
     pub module: String,
     pub interpreter_cert_sha256: String,
+    /// The approver registry the plugin configurations are computed with (BLOCK A2 carries its signer's key).
+    pub approvers: Approvers,
+}
+
+/// The approver registry of the fixture controller (`config`): the shipped file plus the fixture keyed approver.
+pub fn approvers() -> Approvers {
+    let mut a = Approvers::parse(crate::policyfile::DEFAULT_APPROVERS).unwrap_or_default();
+    a.add_keyed(keyed_approver(&["sandbox-room-*", "prod-*"]));
+    a
 }
 
 impl CertSpec {
@@ -182,6 +191,7 @@ impl CertSpec {
             effective_config_sha256: effective_config_sha256(&crate::sim::base_config_dump()).unwrap_or_default(),
             module: "wg-normalize".into(),
             interpreter_cert_sha256: payload_sha(&interpreter_cert("wg-normalize")),
+            approvers: approvers(),
         }
     }
 
@@ -194,7 +204,8 @@ impl CertSpec {
 pub fn graft_payload(ir: &Value, spec: &CertSpec) -> Value {
     let typed = graft_ir::from_value(ir).ok();
     let r = route();
-    let (off, obs, enf) = match typed.as_ref().and_then(|t| all_modes(t, Some(&r.schema), spec.expires_at_s, profile(ProfileName::Demo).max_body).ok()) {
+    let ctx = PluginContext { schema: Some(&r.schema), approvers: &spec.approvers, expires_at_s: spec.expires_at_s, max_body: profile(ProfileName::Demo).max_body };
+    let (off, obs, enf) = match typed.as_ref().and_then(|t| all_modes(t, &ctx).ok()) {
         Some([a, b, c]) => (a.sha256, b.sha256, c.sha256),
         None => (hex_of('2'), hex_of('3'), hex_of('4')),
     };
@@ -262,8 +273,7 @@ pub fn config(profile_name: ProfileName, audience: &str, now_ms: u64) -> Control
     let mut c = ControllerConfig::new(profile_name, audience);
     c.routes = vec![route()];
     c.verifier_keys = allowlist();
-    c.approvers = Approvers::parse(crate::policyfile::DEFAULT_APPROVERS).unwrap_or_default();
-    c.approvers.add_keyed(keyed_approver(&["sandbox-room-*", "prod-*"]));
+    c.approvers = approvers();
     c.modules = modules();
     c.interpreter_certs = vec![interpreter_cert("wg-normalize"), interpreter_cert("wg-block")];
     let ir = normalize_ir(CATALOG_GRAFT_ID, &["/limit"]);

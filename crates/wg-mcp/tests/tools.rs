@@ -140,6 +140,20 @@ fn refuse_is_never_sent_to_wg_api() {
 }
 
 #[test]
+fn the_shipped_demo_ir_is_normalize_against_the_shipped_spec() {
+    let ws = Ws::new(true);
+    let mut s = server(&ws);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The shipped spec file and the bytes the workspace helper writes are the same document.
+    assert_eq!(std::fs::read(repo.join("ops/openapi/sandbox-items.json")).unwrap(), wg_verifier::fixtures::openapi_bytes());
+    let demo: Value = serde_json::from_slice(&std::fs::read(repo.join("ops/.kiro/specs/grafts/demo-normalize.json")).unwrap()).unwrap();
+    let p = ws.put(".kiro/specs/grafts/demo-normalize.json", &demo);
+    let (err, v) = tool(&mut s, "ir_validate", json!({"ir_path": p}));
+    assert!(!err, "{v}");
+    assert_eq!(v["tier"], "NORMALIZE", "{v}");
+}
+
+#[test]
 fn ir_paths_are_confined_like_the_hook_gate() {
     let ws = Ws::new(true);
     let mut s = server(&ws);

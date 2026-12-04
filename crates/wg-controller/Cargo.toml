@@ -38,3 +38,7 @@ zeroize = "1"
 [dev-dependencies]
 proptest = "1"
 jsonschema = { version = "0.30", default-features = false }
+# Contract tests: the plugin configuration and stat names are checked against the interpreters' own parsers
+# and metric definitions (tests/plugin_contract.rs). Host builds only; wg-abi compiles no imports off wasm32.
+wg-normalize = { path = "../wg-normalize" }
+wg-block = { path = "../wg-block" }

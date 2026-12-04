@@ -88,13 +88,32 @@ pub fn config_dump_has_version(config_dump: &Value, resource_name: &str, version
     walk(config_dump, resource_name, version_info, false, 0)
 }
 
-/// Stat names the controller reads. The defaults follow Envoy's `wasmcustom.` prefix for metrics a Wasm
-/// plugin defines `[VERIFY-BUILD: match the names wg-normalize/wg-block define, GO-14 S14]`.
+/// Prefix Envoy gives the metrics a Wasm plugin defines (GO-14 S10 shows `wasmcustom.go14.calls`).
+pub const WASM_CUSTOM_PREFIX: &str = "wasmcustom.";
+/// Prefix of a signal no component emits yet: the name never matches a real stat, so it reads 0.
+pub const UNSOURCED_PREFIX: &str = "unsourced.";
+
+/// The upstream clusters of the guarded route (`deploy/envoy.yaml.tmpl`, weighted at retire).
+pub const CLUSTER_BUGGY: &str = "backend_buggy";
+pub const CLUSTER_FIXED: &str = "backend_fixed";
+
+/// `wasmcustom.wg.healthy_mt_{a,b,c,d}`: one per IR media type, as `wg.healthy_mt_*` in the interpreters.
+const HEALTHY_SUFFIX: [&str; 4] = ["a", "b", "c", "d"];
+
+/// Stat names the controller reads. Three sources, checked by `tests/plugin_contract.rs`:
+/// - `wasmcustom.wg.*`: metrics `wg-normalize` and `wg-block` define (`metrics::ALL` in both crates);
+/// - `cluster.<name>.*` and `server.uptime`: Envoy's own stats for the clusters in `deploy/envoy.yaml.tmpl`;
+/// - `unsourced.*`: signals nothing emits yet `[VERIFY-BUILD: GO-14 S13]`. A Wasm VM cannot count its own
+///   traps, and an Envoy-generated 5xx is not visible to the interpreter, so `local_5xx` and `vm_failures`
+///   need an Envoy-side source; until one is configured they read 0 and the breaker relies on canaries and
+///   on the coverage signal.
 #[derive(Debug, Clone)]
 pub struct StatNames {
     pub on_configure: String,
     pub decisions: String,
+    /// Upstream requests of the guarded route: the sum over both weighted clusters (the split changes at retire).
     pub upstream_rq: String,
+    pub upstream_rq_fixed: String,
     pub requests_seen: String,
     pub would_act_decided: String,
     pub vetoes: String,
@@ -113,19 +132,22 @@ pub struct StatNames {
 
 impl Default for StatNames {
     fn default() -> Self {
-        let w = |n: &str| format!("wasmcustom.wg.{n}");
+        let w = |n: &str| format!("{WASM_CUSTOM_PREFIX}wg.{n}");
+        let unsourced = |n: &str| format!("{UNSOURCED_PREFIX}wg.{n}");
         StatNames {
             on_configure: w("on_configure"),
             decisions: w("decisions"),
-            upstream_rq: "cluster.backend.upstream_rq_total".into(),
-            requests_seen: w("observe.requests_seen"),
-            would_act_decided: w("observe.would_act_decided"),
-            vetoes: w("observe.vetoes"),
-            accepted_not_acted: w("observe.accepted_not_acted"),
-            undetermined: w("observe.undetermined"),
-            aborted: w("observe.aborted"),
-            local_5xx: w("local_5xx"),
-            vm_failures: w("vm_failures"),
+            upstream_rq: format!("cluster.{CLUSTER_BUGGY}.upstream_rq_total"),
+            upstream_rq_fixed: format!("cluster.{CLUSTER_FIXED}.upstream_rq_total"),
+            requests_seen: w("requests_seen"),
+            // `wg.would_act` counts OBSERVE streams that were decided and would act (finalize, decided branch).
+            would_act_decided: w("would_act"),
+            vetoes: w("vetoes"),
+            accepted_not_acted: w("accepted_not_acted"),
+            undetermined: w("undetermined"),
+            aborted: w("aborted"),
+            local_5xx: unsourced("local_5xx"),
+            vm_failures: unsourced("vm_failures"),
             acted: w("acted"),
             acted_upstream_rejected: w("acted_upstream_rejected"),
             uptime: "server.uptime".into(),
@@ -134,9 +156,20 @@ impl Default for StatNames {
 }
 
 impl StatNames {
-    /// Healthy requests per scope: `wasmcustom.wg.observe.healthy.<METHOD>.<media type>`.
-    pub fn healthy(&self, method: &str, media_type: &str) -> String {
-        format!("wasmcustom.wg.observe.healthy.{method}.{media_type}")
+    /// Healthy (accepted, not acted) dry-run requests of the IR's media type number `index`.
+    pub fn healthy(&self, index: usize) -> Option<String> {
+        HEALTHY_SUFFIX.get(index).map(|s| format!("{WASM_CUSTOM_PREFIX}wg.healthy_mt_{s}"))
+    }
+
+    /// The healthy counter of `media_type` for a graft whose IR declares `ir_media_types` (in IR order, the
+    /// order the interpreter matched against). `None` if the IR does not declare it.
+    pub fn healthy_for(&self, ir_media_types: &[&str], media_type: &str) -> Option<String> {
+        ir_media_types.iter().position(|m| m.eq_ignore_ascii_case(media_type)).and_then(|i| self.healthy(i))
+    }
+
+    /// Every healthy counter name.
+    pub fn healthy_all(&self) -> Vec<String> {
+        (0..HEALTHY_SUFFIX.len()).filter_map(|i| self.healthy(i)).collect()
     }
 
     /// Counters latched and reset-corrected (everything except the uptime gauge).
@@ -145,6 +178,7 @@ impl StatNames {
             &self.on_configure,
             &self.decisions,
             &self.upstream_rq,
+            &self.upstream_rq_fixed,
             &self.requests_seen,
             &self.would_act_decided,
             &self.vetoes,

@@ -26,6 +26,8 @@ pub struct Eligible {
     pub encoded: bool,
     /// Per-source cap key (`x-envoy-external-address` [VERIFY-BUILD]).
     pub source: String,
+    /// Index of the request's media type in the IR's `media_types` (selects the `wg.healthy_mt_*` counter).
+    pub media_index: usize,
 }
 
 fn is(name: &[u8], want: &str) -> bool {
@@ -49,20 +51,21 @@ pub fn is_signed_header(name: &[u8], value: &[u8]) -> bool {
     is(name, "authorization") && value.get(..9).is_some_and(|p| p.eq_ignore_ascii_case(b"AWS4-HMAC"))
 }
 
-fn media_ok(value: &[u8], cfg: &ModuleConfig) -> Result<(), Bypass> {
+/// The index of the declared media type the `content-type` names, after the charset check.
+fn media_ok(value: &[u8], cfg: &ModuleConfig) -> Result<usize, Bypass> {
     let text = std::str::from_utf8(value).map_err(|_| Bypass::MediaType)?;
     let mut parts = text.split(';');
     let media = parts.next().unwrap_or("").trim().to_ascii_lowercase();
-    if !cfg.media_types.iter().any(|m| m.eq_ignore_ascii_case(&media)) {
+    let Some(index) = cfg.media_types.iter().position(|m| m.eq_ignore_ascii_case(&media)) else {
         return Err(Bypass::MediaType);
-    }
+    };
     for param in parts {
         let Some((name, raw)) = param.split_once('=') else { continue };
         if name.trim().eq_ignore_ascii_case("charset") && !raw.trim().trim_matches('"').eq_ignore_ascii_case("utf-8") {
             return Err(Bypass::Charset);
         }
     }
-    Ok(())
+    Ok(index)
 }
 
 fn parse_length(value: &[u8]) -> Option<u64> {
@@ -110,7 +113,7 @@ pub fn analyze(pairs: &[(Vec<u8>, Vec<u8>)], cfg: &ModuleConfig) -> Result<Eligi
         [one] => *one,
         _ => return Err(Bypass::AmbiguousHeader),
     };
-    media_ok(content_type, cfg)?;
+    let media_index = media_ok(content_type, cfg)?;
     // content-encoding: a bypass, unless it is exactly what this graft rejects
     if encoded && !matches!(cfg.trigger, Some(Trigger::UnsupportedContentEncoding)) {
         return Err(Bypass::ContentEncoding);
@@ -130,5 +133,5 @@ pub fn analyze(pairs: &[(Vec<u8>, Vec<u8>)], cfg: &ModuleConfig) -> Result<Eligi
         .map(|s| String::from_utf8_lossy(s).trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "unknown".to_string());
-    Ok(Eligible { declared_len, encoded, source })
+    Ok(Eligible { declared_len, encoded, source, media_index })
 }

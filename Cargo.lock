@@ -1902,6 +1902,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "tokenizer",
+ "wg-block",
+ "wg-normalize",
  "wg-verifier",
  "zeroize",
 ]

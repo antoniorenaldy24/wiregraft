@@ -87,10 +87,16 @@ fn run(args: &[String]) -> Result<(), String> {
         for stream in tap.incoming().flatten() {
             let st = Arc::clone(&st);
             std::thread::spawn(move || {
+                use wg_controller::rpc::{read_line_capped, Line};
+                // A tap trace carries a body of up to MAX_BODY as base64 (~350 KiB at 256 KiB), so tap lines get
+                // their own 1 MiB cap, not the 64 KiB RPC request cap. An over-long line is drained and counted.
                 let mut r = std::io::BufReader::new(stream);
-                while let Ok(Some(mut line)) = wg_controller::rpc::read_line(&mut r) {
+                while let Ok(Some(line)) = read_line_capped(&mut r, wg_controller::tap::MAX_TAP_LINE) {
                     if let Ok(mut g) = st.lock() {
-                        g.0.ingest_tap(&mut line, now_ms());
+                        match line {
+                            Line::Data(mut bytes) => g.0.ingest_tap(&mut bytes, now_ms()),
+                            Line::TooLong => g.0.tap_line_too_long(),
+                        }
                     }
                 }
             });

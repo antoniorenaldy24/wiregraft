@@ -14,7 +14,18 @@ use crate::error::Reject;
 use crate::types::Identity;
 
 pub const RPC_VERSION: u32 = 1;
+/// Largest request line (wg-api → controller). wg-api itself accepts at most 64 KiB bodies.
 pub const MAX_RPC_BYTES: usize = 64 * 1024;
+/// Largest response line (controller → wg-api): `Op::Events` pages fit in it (`events::MAX_EVENTS_PAGE_BYTES`).
+pub const MAX_RPC_RESPONSE_BYTES: usize = 1024 * 1024;
+
+/// One newline-terminated line read with a size cap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Line {
+    Data(Vec<u8>),
+    /// Longer than the cap. The rest of the line was read and dropped, so the next line starts cleanly.
+    TooLong,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -79,37 +90,81 @@ pub fn decode_request(line: &[u8]) -> Result<RpcRequest, Reject> {
     Ok(req)
 }
 
-pub fn encode<T: Serialize>(msg: &T) -> Result<Vec<u8>, String> {
+fn encode_capped<T: Serialize>(msg: &T, max: usize) -> Result<Vec<u8>, String> {
     let mut v = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
-    if v.len() > MAX_RPC_BYTES {
-        return Err("RPC message over 64 KiB".into());
+    if v.len() > max {
+        return Err(format!("RPC message of {} bytes is over {max}", v.len()));
     }
     v.push(b'\n');
     Ok(v)
 }
 
-/// Read one line of at most `MAX_RPC_BYTES`; `None` at end of stream.
-pub fn read_line<R: BufRead>(r: &mut R) -> std::io::Result<Option<Vec<u8>>> {
-    let mut buf = Vec::new();
-    let n = std::io::Read::take(&mut *r, (MAX_RPC_BYTES + 2) as u64).read_until(b'\n', &mut buf)?;
-    if n == 0 {
-        return Ok(None);
-    }
-    if buf.last() == Some(&b'\n') {
-        buf.pop();
-    }
-    Ok(Some(buf))
+/// One JSON line of at most `MAX_RPC_RESPONSE_BYTES` (the largest line either side reads).
+pub fn encode<T: Serialize>(msg: &T) -> Result<Vec<u8>, String> {
+    encode_capped(msg, MAX_RPC_RESPONSE_BYTES)
 }
 
-/// Serve one connection: each request line gets one response line.
+/// A request line: at most `MAX_RPC_BYTES`, what the controller accepts.
+pub fn encode_request(req: &RpcRequest) -> Result<Vec<u8>, String> {
+    encode_capped(req, MAX_RPC_BYTES)
+}
+
+/// Read one `\n`-terminated line of at most `max` bytes (the newline excluded); `None` at end of stream.
+/// Memory stays bounded by `max` plus the reader's buffer, whatever the peer sends.
+pub fn read_line_capped<R: BufRead>(r: &mut R, max: usize) -> std::io::Result<Option<Line>> {
+    let mut buf = Vec::new();
+    let mut too_long = false;
+    let mut any = false;
+    loop {
+        let (done, used) = {
+            let avail = match r.fill_buf() {
+                Ok(b) => b,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            };
+            if avail.is_empty() {
+                (true, 0)
+            } else {
+                any = true;
+                let (chunk, done, used) = match avail.iter().position(|b| *b == b'\n') {
+                    Some(i) => (avail.get(..i).unwrap_or(&[]), true, i.saturating_add(1)),
+                    None => (avail, false, avail.len()),
+                };
+                if !too_long {
+                    if buf.len().saturating_add(chunk.len()) > max {
+                        too_long = true;
+                        buf = Vec::new();
+                    } else {
+                        buf.extend_from_slice(chunk);
+                    }
+                }
+                (done, used)
+            }
+        };
+        r.consume(used);
+        if done {
+            break;
+        }
+    }
+    if !any {
+        return Ok(None);
+    }
+    Ok(Some(if too_long { Line::TooLong } else { Line::Data(buf) }))
+}
+
+/// Serve one connection: each request line gets one response line. An over-long request is answered with
+/// `413` and the connection stays usable.
 pub fn serve_stream<S: std::io::Read + Write>(stream: S, handle: &mut dyn FnMut(RpcRequest) -> RpcResponse) -> std::io::Result<()> {
     let mut reader = std::io::BufReader::new(stream);
-    while let Some(line) = read_line(&mut reader)? {
-        let resp = match decode_request(&line) {
-            Ok(req) => handle(req),
-            Err(r) => RpcResponse::reject(&r),
+    while let Some(line) = read_line_capped(&mut reader, MAX_RPC_BYTES)? {
+        let resp = match line {
+            Line::Data(bytes) => match decode_request(&bytes) {
+                Ok(req) => handle(req),
+                Err(r) => RpcResponse::reject(&r),
+            },
+            Line::TooLong => RpcResponse::reject(&crate::error::other::too_large("RPC message over 64 KiB")),
         };
-        let out = encode(&resp).unwrap_or_else(|_| b"{\"status\":500,\"code\":\"INTERNAL\",\"body\":null}\n".to_vec());
+        let out = encode(&resp).unwrap_or_else(|_| b"{\"status\":500,\"code\":\"RESPONSE_TOO_LARGE\",\"body\":null}\n".to_vec());
         reader.get_mut().write_all(&out)?;
         reader.get_mut().flush()?;
     }
@@ -129,7 +184,7 @@ pub struct StreamClient<F> {
 impl<S: std::io::Read + Write, F: FnMut() -> std::io::Result<S>> Rpc for StreamClient<F> {
     fn call(&mut self, req: RpcRequest) -> RpcResponse {
         let fail = |m: String| RpcResponse { status: 503, code: Some("CONTROLLER_UNAVAILABLE".into()), body: serde_json::json!({"error": "CONTROLLER_UNAVAILABLE", "detail": m}) };
-        let bytes = match encode(&req) {
+        let bytes = match encode_request(&req) {
             Ok(b) => b,
             Err(e) => return fail(e),
         };
@@ -141,8 +196,9 @@ impl<S: std::io::Read + Write, F: FnMut() -> std::io::Result<S>> Rpc for StreamC
             return fail(e.to_string());
         }
         let mut reader = std::io::BufReader::new(s);
-        match read_line(&mut reader) {
-            Ok(Some(line)) => serde_json::from_slice(&line).unwrap_or_else(|e| fail(format!("bad response: {e}"))),
+        match read_line_capped(&mut reader, MAX_RPC_RESPONSE_BYTES) {
+            Ok(Some(Line::Data(line))) => serde_json::from_slice(&line).unwrap_or_else(|e| fail(format!("bad response: {e}"))),
+            Ok(Some(Line::TooLong)) => fail(format!("response over {MAX_RPC_RESPONSE_BYTES} bytes")),
             Ok(None) => fail("connection closed".into()),
             Err(e) => fail(e.to_string()),
         }

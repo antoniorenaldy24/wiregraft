@@ -285,8 +285,15 @@ fn the_shipped_ops_examples() {
     };
     assert!(ops.join("openapi/sandbox-items.json").is_file());
     assert_eq!(run("block-a1.json").code, 0, "A1 needs no schema");
-    // These examples name a placeholder spec hash that no shipped OpenAPI document has.
-    assert!(run("demo-normalize.json").blocked("TIER_C_NOT_ACTIVATABLE"));
+    // The demo names the SHA-256 of ops/openapi/sandbox-items.json, so `limit` is a schema integer: NORMALIZE.
+    let demo = run("demo-normalize.json");
+    assert_eq!(demo.code, 0, "{}", demo.stderr);
+    let spec = std::fs::read(ops.join("openapi/sandbox-items.json")).unwrap();
+    let ir: Value = serde_json::from_slice(&std::fs::read(ops.join(".kiro/specs/grafts/demo-normalize.json")).unwrap()).unwrap();
+    assert_eq!(ir["openapi_spec_sha256"].as_str(), Some(graft_ir::sha256_hex(&spec).unwrap().as_str()));
+    let classified = wg_gate::local::classify_with(&std::fs::read(ops.join(".kiro/specs/grafts/demo-normalize.json")).unwrap(), &ops.join("openapi"), &repo.join("policy"));
+    assert_eq!(classified.tier, graft_ir::Tier::Normalize, "{:?}", classified.reason);
+    // Clamping is never a catalog transform, whatever the schema says.
     assert!(run("refuse-clamp.json").blocked("TIER_C_NOT_ACTIVATABLE"));
 }
 

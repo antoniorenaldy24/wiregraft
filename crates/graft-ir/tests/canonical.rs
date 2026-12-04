@@ -12,8 +12,10 @@ use serde_json::{json, Value};
 const DEMO: &str = include_str!("../../../ops/.kiro/specs/grafts/demo-normalize.json");
 
 /// Computed independently with Python `json.dumps(sort_keys=True, separators=(",", ":"))`.
-const DEMO_SEMANTIC_JCS: &str = r#"{"action":"NORMALIZE","ir_version":"wiregraft.ir.v2","media_types":["application/json"],"openapi_spec_sha256":"abb56b9d2e07a3d910fbf8fac7ab427ad0c64914a9e4914c2fe5518a46dd9f1e","policy":{"content_encoding":"PASSTHROUGH","max_spans":16,"overflow":"PASSTHROUGH","signed_requests":"PASSTHROUGH","ttl_seconds":86400},"route_scope":{"method":"POST","path":"/api/v1/items"},"transforms":[{"json_pointer":"/limit","op":"int_from_lexical"}]}"#;
-const DEMO_SEMANTIC_SHA256: &str = "45f68f04f61c8da482a501ab20a12739b48c2a23b07c3ac1a369f0c6ce2da365";
+/// `openapi_spec_sha256` is the SHA-256 of `ops/openapi/sandbox-items.json`.
+const DEMO_SEMANTIC_JCS: &str = r#"{"action":"NORMALIZE","ir_version":"wiregraft.ir.v2","media_types":["application/json"],"openapi_spec_sha256":"28aa11e1383dbfcafdf2230142fbe8406ac02ef1c61ad84189872107d8eb7e24","policy":{"content_encoding":"PASSTHROUGH","max_spans":16,"overflow":"PASSTHROUGH","signed_requests":"PASSTHROUGH","ttl_seconds":86400},"route_scope":{"method":"POST","path":"/api/v1/items"},"transforms":[{"json_pointer":"/limit","op":"int_from_lexical"}]}"#;
+const DEMO_SEMANTIC_SHA256: &str = "ab7705c847c29d3663267b6f06b85d89251211630d0d7da74f212cf57af18a9f";
+const DEMO_SPEC_SHA256: &str = "28aa11e1383dbfcafdf2230142fbe8406ac02ef1c61ad84189872107d8eb7e24";
 
 #[test]
 fn demo_vector_matches_independent_computation() {
@@ -46,7 +48,7 @@ fn graft_id_does_not_change_the_hash_but_everything_else_does() {
         ("86400", "86399"),
         ("\"max_spans\": 16", "\"max_spans\": 15"),
         ("application/json", "application/ld+json"),
-        ("abb56b9d", "abb56b9e"),
+        ("28aa11e1", "28aa11e2"),
     ] {
         let c = load(DEMO.replace(from, to).as_bytes()).unwrap();
         assert_ne!(semantic_ir_sha256(&a).unwrap(), semantic_ir_sha256(&c).unwrap(), "{from} -> {to}");
@@ -65,7 +67,8 @@ fn renewal_key_is_semantic_hash_plus_route_scope() {
 fn empty_input_hash_is_rejected_everywhere() {
     assert_eq!(sha256_hex(b""), Err(IrError::EmptyHash));
     assert_eq!(reject_empty_digest(EMPTY_SHA256_HEX), Err(IrError::EmptyHash));
-    assert!(load(DEMO.replace("abb56b9d2e07a3d910fbf8fac7ab427ad0c64914a9e4914c2fe5518a46dd9f1e", EMPTY_SHA256_HEX).as_bytes()).is_err());
+    assert!(DEMO.contains(DEMO_SPEC_SHA256));
+    assert!(load(DEMO.replace(DEMO_SPEC_SHA256, EMPTY_SHA256_HEX).as_bytes()).is_err());
 }
 
 #[test]

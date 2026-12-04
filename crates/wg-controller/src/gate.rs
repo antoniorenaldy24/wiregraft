@@ -11,7 +11,7 @@ use crate::approval::{is_sandbox_audience, room_number, Approval, ApproverClass,
 use crate::certs::{verify_graft_cert, verify_interpreter_cert, InterpreterFault, InterpreterThresholds, VerifiedCert, VerifiedInterpreter, VerifierAllowlist};
 use crate::ecds::WasmModule;
 use crate::error::{gate as g, Reject};
-use crate::plugin::{plugin_config, PluginConfig};
+use crate::plugin::{plugin_config, PluginConfig, PluginContext};
 use crate::policyfile::{audience_matches, Approvers, Revocations};
 use crate::profile::{Profile, ProfileName};
 use crate::promotion::SignedRecord;
@@ -136,7 +136,8 @@ pub fn run(req: &GateRequest<'_>, env: &GateEnv<'_>) -> Result<GatePass, Reject>
     if sem != cert.semantic_ir_sha256 || s("/graft_id") != cert.graft_id {
         return Err(g::config_mismatch("the certificate covers a different IR"));
     }
-    let plugin = plugin_config(req.ir, route.map(|r| &r.schema), req.mode, cert.expires_at_s, env.profile.max_body).map_err(g::config_mismatch)?;
+    let ctx = PluginContext { schema: route.map(|r| &r.schema), approvers: env.approvers, expires_at_s: cert.expires_at_s, max_body: env.profile.max_body };
+    let plugin = plugin_config(req.ir, &ctx, req.mode).map_err(g::config_mismatch)?;
     if plugin.sha256 != cert.plugin_config_sha256(req.mode) {
         return Err(g::config_mismatch(format!(
             "plugin config for {} hashes to {}, the certificate binds {}",

@@ -49,7 +49,7 @@ fn fixtures_are_canonicalizable_and_stable() {
     }
     assert_eq!(
         semantic_ir_sha256(&load(NORMALIZE.as_bytes()).unwrap()).unwrap(),
-        "45f68f04f61c8da482a501ab20a12739b48c2a23b07c3ac1a369f0c6ce2da365"
+        "ab7705c847c29d3663267b6f06b85d89251211630d0d7da74f212cf57af18a9f"
     );
 }
 

@@ -187,6 +187,11 @@ impl Event {
     }
 }
 
+/// Room for the RPC envelope (`{"status":200,"body":...}`) around an events page.
+pub const MAX_EVENTS_PAGE_BYTES: usize = crate::rpc::MAX_RPC_RESPONSE_BYTES - 16 * 1024;
+/// An event the controller emits is a few hundred bytes; anything above this is truncated in a page.
+pub const MAX_EVENT_BYTES: usize = 64 * 1024;
+
 /// In-memory event log with a fixed capacity; sequence numbers never repeat.
 #[derive(Debug, Clone)]
 pub struct EventLog {
@@ -222,6 +227,31 @@ impl EventLog {
             .filter(|e| after_seq.is_none_or(|a| e.seq > a))
             .filter(|e| e.room_session.is_none() || e.room_session.as_deref() == room_session)
             .collect()
+    }
+
+    /// One page of `since(after_seq, room_session)` as JSON, oldest first, whose serialized size stays within
+    /// `max_bytes` (an array of the events, commas included). The caller asks again after the last `seq` it
+    /// got, so a backlog larger than one RPC response is delivered over several polls instead of failing.
+    /// A single event larger than `MAX_EVENT_BYTES` is sent with `detail: {"truncated": true}` so the stream
+    /// always moves forward.
+    pub fn page(&self, after_seq: Option<u64>, room_session: Option<&str>, max_bytes: usize) -> Vec<Value> {
+        let mut out = Vec::new();
+        let mut used: usize = 2; // "[" and "]"
+        for e in self.since(after_seq, room_session) {
+            let mut v = e.to_value();
+            let mut len = serde_json::to_vec(&v).map(|b| b.len()).unwrap_or(usize::MAX);
+            if len > MAX_EVENT_BYTES {
+                v["detail"] = serde_json::json!({"truncated": true});
+                len = serde_json::to_vec(&v).map(|b| b.len()).unwrap_or(usize::MAX);
+            }
+            let next = used.saturating_add(len).saturating_add(1);
+            if next > max_bytes && !out.is_empty() {
+                break;
+            }
+            used = next;
+            out.push(v);
+        }
+        out
     }
 
     pub fn all(&self) -> impl Iterator<Item = &Event> {

@@ -18,7 +18,7 @@ use crate::config::{Limits, Mode, ModuleConfig, Trigger};
 use crate::eval::{fires, DepthScan, Evidence};
 use crate::host::{Host, WHOLE_BUFFER};
 use crate::meta::{self, Bypass as Reason};
-use crate::metrics::{bump, MetricIds};
+use crate::metrics::{accepted, bump, MetricIds};
 use crate::reply::{self, Reply};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +109,7 @@ pub struct Stream {
     replied: bool,
     response_status: Option<u16>,
     response_before_decision: bool,
+    media_index: usize,
     finalized: bool,
 }
 
@@ -133,6 +134,7 @@ impl Stream {
             replied: false,
             response_status: None,
             response_before_decision: false,
+            media_index: 0,
             finalized: false,
         }
     }
@@ -229,6 +231,7 @@ impl Stream {
         };
         self.encoded = eligible.encoded;
         self.source = eligible.source;
+        self.media_index = eligible.media_index;
         if cfg.mode == Mode::Observe {
             self.observing = true;
         }
@@ -518,18 +521,22 @@ impl Stream {
             return;
         }
         let ids = self.shared.ids;
+        bump(host, ids.requests_seen, 1);
         if self.response_before_decision {
             bump(host, ids.undetermined, 1);
         } else if !self.decision_closed || self.response_status.is_none() {
             bump(host, ids.aborted, 1);
         } else {
             bump(host, ids.decisions, 1);
+            let status = self.response_status.unwrap_or(0);
             if self.would_act {
                 bump(host, ids.would_act, 1);
-                let status = self.response_status.unwrap_or(0);
                 if !self.cfg.failure_statuses.contains(&status) {
                     bump(host, ids.vetoes, 1);
                 }
+            } else if accepted(status, &self.cfg.failure_statuses) {
+                bump(host, ids.accepted_not_acted, 1);
+                bump(host, ids.healthy_for(self.media_index), 1);
             }
         }
     }

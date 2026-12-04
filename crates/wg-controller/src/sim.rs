@@ -5,7 +5,7 @@
 //!
 //! It is a model. Readiness deltas, stat names and config_dump shape on a real Envoy are `[VERIFY-BUILD]`.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{json, Value};
 
@@ -50,6 +50,10 @@ pub struct SimEnvoy {
     pub probe_script: VecDeque<bool>,
     pub probes: Vec<(String, String, Vec<u8>)>,
     pub runtime_modifications: Vec<(String, String)>,
+    /// Runtime keys whose `/runtime_modify` fails (to test a half-applied weight flip).
+    pub runtime_modify_fail: BTreeSet<String>,
+    /// The graft IR's media types, in IR order (selects the healthy counter in `observe_traffic`).
+    pub media_types: Vec<String>,
 }
 
 impl SimEnvoy {
@@ -81,6 +85,8 @@ impl SimEnvoy {
             probe_script: VecDeque::new(),
             probes: Vec::new(),
             runtime_modifications: Vec::new(),
+            runtime_modify_fail: BTreeSet::new(),
+            media_types: vec!["application/json".to_string()],
         }
     }
 
@@ -124,8 +130,9 @@ impl SimEnvoy {
         }
     }
 
-    /// Simulate one dry-run second of traffic: `n` requests of which `act` the graft would act on.
-    pub fn observe_traffic(&mut self, method: &str, media: &str, n: u64, act: u64, vetoes: u64, undetermined: u64) {
+    /// Simulate one dry-run second of traffic: `n` requests of which `act` the graft would act on. `media` is
+    /// looked up in `media_types` (the IR's list) to pick the `wg.healthy_mt_*` counter, as the interpreter does.
+    pub fn observe_traffic(&mut self, _method: &str, media: &str, n: u64, act: u64, vetoes: u64, undetermined: u64) {
         let names = self.names.clone();
         self.bump(&names.requests_seen, n);
         self.bump(&names.would_act_decided, act);
@@ -133,9 +140,25 @@ impl SimEnvoy {
         self.bump(&names.undetermined, undetermined);
         let healthy = n.saturating_sub(act).saturating_sub(undetermined);
         self.bump(&names.accepted_not_acted, healthy);
-        self.bump(&names.healthy(method, media), healthy);
+        let declared: Vec<&str> = self.media_types.iter().map(String::as_str).collect();
+        if let Some(h) = names.healthy_for(&declared, media) {
+            self.bump(&h, healthy);
+        }
         self.bump(&names.decisions, n);
-        self.bump(&names.upstream_rq, n);
+        // Upstream requests follow the retire weights of the route (all to backend_buggy before a flip).
+        let (buggy, fixed) = self.retire_split("items_post");
+        let to_fixed = n.saturating_mul(fixed).checked_div(buggy.saturating_add(fixed)).unwrap_or(0);
+        self.bump(&names.upstream_rq, n.saturating_sub(to_fixed));
+        self.bump(&names.upstream_rq_fixed, to_fixed);
+    }
+
+    /// The `(backend_buggy, backend_fixed)` weights of a route's weighted clusters, as Envoy reads them from
+    /// the runtime keys `wg.retire.<route_id>.<cluster>` (template defaults 100 and 0).
+    pub fn retire_split(&self, route_id: &str) -> (u64, u64) {
+        let w = |cluster: &str, default: u64| {
+            self.runtime.get(&format!("wg.retire.{route_id}.{cluster}")).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(default)
+        };
+        (w(crate::envoy::CLUSTER_BUGGY, 100), w(crate::envoy::CLUSTER_FIXED, 0))
     }
 
     pub fn config_dump_value(&self) -> Value {
@@ -163,7 +186,7 @@ pub fn base_config_dump() -> Value {
     json!({"configs": [
         {"@type": "type.googleapis.com/envoy.admin.v3.BootstrapConfigDump", "bootstrap": {"node": {"id": "envoy-live", "cluster": "sandbox-room-1"}}},
         {"@type": "type.googleapis.com/envoy.admin.v3.ListenersConfigDump", "static_listeners": [{"listener": {"name": "ingress_http", "address": {"socket_address": {"address": "0.0.0.0", "port_value": 8080}}}, "last_updated": "2026-12-01T00:00:00Z"}]},
-        {"@type": "type.googleapis.com/envoy.admin.v3.RoutesConfigDump", "static_route_configs": [{"route_config": {"name": "local", "virtual_hosts": [{"name": "api", "domains": ["*"], "routes": [{"match": {"path": "/api/v1/items"}, "route": {"weighted_clusters": {"clusters": [{"name": "backend", "weight": 100}, {"name": "backend_fixed", "weight": 0, "runtime_key_prefix": "wg.retire.items_post"}]}}}]}]}}]},
+        {"@type": "type.googleapis.com/envoy.admin.v3.RoutesConfigDump", "static_route_configs": [{"route_config": {"name": "local", "virtual_hosts": [{"name": "api", "domains": ["*"], "routes": [{"match": {"path": "/api/v1/items"}, "route": {"weighted_clusters": {"runtime_key_prefix": "wg.retire.items_post", "clusters": [{"name": "backend_buggy", "weight": 100}, {"name": "backend_fixed", "weight": 0}]}}}]}]}}]},
     ]})
 }
 
@@ -197,6 +220,9 @@ impl EnvoyAdmin for SimEnvoy {
     fn runtime_modify(&mut self, key: &str, value: &str) -> Result<(), String> {
         if self.admin_down {
             return Err("admin socket unreachable".into());
+        }
+        if self.runtime_modify_fail.contains(key) {
+            return Err(format!("runtime_modify {key} refused"));
         }
         self.runtime.insert(key.to_string(), value.to_string());
         self.runtime_modifications.push((key.to_string(), value.to_string()));

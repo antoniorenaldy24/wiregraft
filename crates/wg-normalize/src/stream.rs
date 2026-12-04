@@ -20,7 +20,7 @@ use wg_abi::{Action, LogLevel};
 use crate::config::{Limits, Mode, ModuleConfig};
 use crate::host::{Host, WHOLE_BUFFER};
 use crate::meta::{self, Bypass as Reason};
-use crate::metrics::{bump, MetricIds};
+use crate::metrics::{accepted, bump, MetricIds};
 
 /// Value of the response header added after a splice.
 pub const ACTION_HEADER: &str = "x-wiregraft-action";
@@ -112,7 +112,15 @@ pub struct Stream {
     would_act: bool,
     response_status: Option<u16>,
     response_before_end: bool,
+    /// The upstream status after a splice was already looked at (counted at most once).
+    acted_status_seen: bool,
+    media_index: usize,
     finalized: bool,
+}
+
+/// The `:status` of the response, if the host has one.
+fn response_status<H: Host>(host: &H) -> Option<u16> {
+    host.response_header(":status").ok().flatten().and_then(|v| std::str::from_utf8(&v).ok().and_then(|s| s.trim().parse::<u16>().ok()))
 }
 
 impl Stream {
@@ -134,6 +142,8 @@ impl Stream {
             would_act: false,
             response_status: None,
             response_before_end: false,
+            acted_status_seen: false,
+            media_index: 0,
             finalized: false,
         }
     }
@@ -220,6 +230,7 @@ impl Stream {
         };
         self.has_content_length = eligible.has_content_length;
         self.source = eligible.source;
+        self.media_index = eligible.media_index;
         match cfg.mode {
             Mode::Enforce => self.enforce_headers(host, end_of_stream, &cfg),
             Mode::Observe => self.observe_headers(end_of_stream, &cfg),
@@ -397,15 +408,20 @@ impl Stream {
     // ------------------------------------------------------------ response and end of stream
 
     pub fn on_response_headers<H: Host>(&mut self, host: &H) -> Action {
-        if self.acted && host.add_response_header(ACTION_HEADER, ACTION_NORMALIZE).is_err() {
-            host.log(LogLevel::Warn, "wg-normalize: could not add x-wiregraft-action");
+        if self.acted {
+            if host.add_response_header(ACTION_HEADER, ACTION_NORMALIZE).is_err() {
+                host.log(LogLevel::Warn, "wg-normalize: could not add x-wiregraft-action");
+            }
+            // Alert-only signal (design §6.7): the spliced request was still rejected upstream.
+            if !self.acted_status_seen {
+                self.acted_status_seen = true;
+                if response_status(host).is_some_and(|s| self.cfg.failure_statuses.contains(&s)) {
+                    bump(host, self.shared.ids.acted_upstream_rejected, 1);
+                }
+            }
         }
         if self.observing && self.response_status.is_none() {
-            self.response_status = host
-                .response_header(":status")
-                .ok()
-                .flatten()
-                .and_then(|v| std::str::from_utf8(&v).ok().and_then(|s| s.trim().parse::<u16>().ok()));
+            self.response_status = response_status(host);
             self.response_before_end = !self.request_ended;
         }
         Action::Continue
@@ -437,18 +453,22 @@ impl Stream {
             return;
         }
         let ids = self.shared.ids;
+        bump(host, ids.requests_seen, 1);
         if self.response_before_end {
             bump(host, ids.undetermined, 1);
         } else if !self.request_ended || self.response_status.is_none() {
             bump(host, ids.aborted, 1);
         } else {
             bump(host, ids.decisions, 1);
+            let status = self.response_status.unwrap_or(0);
             if self.would_act {
                 bump(host, ids.would_act, 1);
-                let status = self.response_status.unwrap_or(0);
                 if !self.cfg.failure_statuses.contains(&status) {
                     bump(host, ids.vetoes, 1);
                 }
+            } else if accepted(status, &self.cfg.failure_statuses) {
+                bump(host, ids.accepted_not_acted, 1);
+                bump(host, ids.healthy_for(self.media_index), 1);
             }
         }
     }

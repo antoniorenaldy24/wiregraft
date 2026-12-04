@@ -21,7 +21,7 @@ use crate::events::{ActivationState, ActivationView, BreakerView, Event, EventLo
 use crate::gate::{self, GateEnv, GatePass, GateRequest, RoomState};
 use crate::incident::{candidate, graft_id as new_graft_id, EngineParams, Incident, IncidentEngine};
 use crate::ledger::{Ledger, Transition};
-use crate::plugin::{passthrough_config, plugin_config};
+use crate::plugin::{passthrough_config, plugin_config, PluginContext};
 use crate::policyfile::{Approvers, Revocations};
 use crate::profile::{failure_policy, profile, FailurePolicy, Profile, ProfileName};
 use crate::promotion::{self, Decision, SignedRecord, WindowCounts};
@@ -673,7 +673,8 @@ impl Controller {
             return Err(other::conflict("NOT_LOADED", format!("{graft_id} is not loaded")));
         }
         let module = slot.current.as_ref().map(|c| c.module.clone()).ok_or_else(|| other::internal("nothing pushed"))?;
-        let off = plugin_config(&rec.ir, Some(&route.schema), Mode::Off, rec.cert.expires_at_s, self.profile.max_body).map_err(other::internal)?;
+        let ctx = PluginContext { schema: Some(&route.schema), approvers: &self.cfg.approvers, expires_at_s: rec.cert.expires_at_s, max_body: self.profile.max_body };
+        let off = plugin_config(&rec.ir, &ctx, Mode::Off).map_err(other::internal)?;
         if off.sha256 != rec.cert.plugin_config_off {
             self.alert(now_ms, format!("OFF plugin config of {graft_id} does not match its certificate"));
         }
@@ -1030,7 +1031,9 @@ impl Controller {
 
     fn coverage_and_rates(&mut self, gid: &str, sid: &str, plane: &mut dyn Plane, now_ms: u64) {
         let n = &self.cfg.stat_names;
-        let (dec, up, acted, rej) = (self.scraper.total(&n.decisions), self.scraper.total(&n.upstream_rq), self.scraper.total(&n.acted), self.scraper.total(&n.acted_upstream_rejected));
+        // Upstream requests of the route: both weighted clusters, so the retire flip does not look like a coverage drop.
+        let up = self.scraper.total(&n.upstream_rq).saturating_add(self.scraper.total(&n.upstream_rq_fixed));
+        let (dec, acted, rej) = (self.scraper.total(&n.decisions), self.scraper.total(&n.acted), self.scraper.total(&n.acted_upstream_rejected));
         let interval = self.profile.canary_interval_s * 1000;
         let Some(r) = self.grafts.get_mut(gid) else { return };
         let (t0, d0, u0) = match r.last_cov {
@@ -1056,9 +1059,8 @@ impl Controller {
     fn window_names(&self, rec: &GraftRecord) -> Vec<String> {
         let n = &self.cfg.stat_names;
         let mut v = vec![n.requests_seen.clone(), n.would_act_decided.clone(), n.vetoes.clone(), n.accepted_not_acted.clone(), n.undetermined.clone(), n.aborted.clone()];
-        for mt in &rec.cert.media_types {
-            v.push(n.healthy(&rec.cert.method, mt));
-        }
+        let ir_media: Vec<&str> = rec.ir.media_types.iter().map(|m| m.as_str()).collect();
+        v.extend(rec.cert.media_types.iter().filter_map(|mt| n.healthy_for(&ir_media, mt)));
         v
     }
 
@@ -1077,6 +1079,9 @@ impl Controller {
     fn window_counts(&self, rec: &GraftRecord, w: &ObserveWindow, now_ms: u64) -> WindowCounts {
         let n = &self.cfg.stat_names;
         let d = |name: &str| self.scraper.total(name).saturating_sub(w.baseline.get(name).copied().unwrap_or(0));
+        let ir_media: Vec<&str> = rec.ir.media_types.iter().map(|m| m.as_str()).collect();
+        // A media type the IR does not declare has no counter, so it counts 0 and blocks promotion.
+        let healthy = |mt: &str| n.healthy_for(&ir_media, mt).map_or(0, |name| d(&name));
         WindowCounts {
             window_s: now_ms.saturating_sub(w.start_ms) / 1000,
             requests_seen: d(&n.requests_seen),
@@ -1085,7 +1090,7 @@ impl Controller {
             accepted_not_acted: d(&n.accepted_not_acted),
             undetermined: d(&n.undetermined),
             aborted: d(&n.aborted),
-            healthy_per_scope: rec.cert.media_types.iter().map(|mt| (rec.cert.method.clone(), mt.clone(), d(&n.healthy(&rec.cert.method, mt)))).collect(),
+            healthy_per_scope: rec.cert.media_types.iter().map(|mt| (rec.cert.method.clone(), mt.clone(), healthy(mt))).collect(),
             distinct_client_sources: Some(self.tap.distinct_sources()),
         }
     }
@@ -1318,8 +1323,31 @@ impl Controller {
         Ok(json!({"state": "probing", "k": 0, "of": self.cfg.retire_k}))
     }
 
-    fn retire_key(route: &RouteEntry) -> String {
-        format!("wg.retire.{}.backend_fixed", route.route_id)
+    /// Runtime key of one weighted cluster of the route: Envoy reads `<runtime_key_prefix>.<cluster name>`,
+    /// with `runtime_key_prefix: wg.retire.<route_id>` in `deploy/envoy.yaml.tmpl`.
+    pub fn retire_key(route: &RouteEntry, cluster: &str) -> String {
+        format!("wg.retire.{}.{cluster}", route.route_id)
+    }
+
+    /// Point the route's weighted clusters at one backend: `backend_fixed = 100, backend_buggy = 0` (to the
+    /// fix) or the reverse. Envoy splits by the weights' sum, so both keys are always written. The key that
+    /// gains weight goes first, so a half-applied change splits 50/50 and never leaves both at 0 (no
+    /// upstream at all). A half-applied flip to the fix is undone (all traffic back on `backend_buggy`, where
+    /// the graft still works); a half-applied restore is left at 50/50 rather than undone, because undoing it
+    /// would send everything back to the backend whose healthy canary just failed.
+    fn set_retire_weights(plane: &mut dyn Plane, route: &RouteEntry, to_fixed: bool) -> Result<(), String> {
+        let fixed = Self::retire_key(route, crate::envoy::CLUSTER_FIXED);
+        let buggy = Self::retire_key(route, crate::envoy::CLUSTER_BUGGY);
+        let (gain, lose) = if to_fixed { (&fixed, &buggy) } else { (&buggy, &fixed) };
+        plane.runtime_modify(gain, "100")?;
+        if let Err(e) = plane.runtime_modify(lose, "0") {
+            if !to_fixed {
+                return Err(format!("{e} (traffic is split 50/50)"));
+            }
+            let undo = plane.runtime_modify(gain, "0").err().map(|u| format!("; undo failed too, traffic is split 50/50: {u}")).unwrap_or_default();
+            return Err(format!("{e}{undo}"));
+        }
+        Ok(())
     }
 
     fn retire_step(&mut self, plane: &mut dyn Plane, now_ms: u64) {
@@ -1350,12 +1378,15 @@ impl Controller {
                     let mut next = RetireState { consecutive: k, last_probe_ms: Some(now_ms), ..st.clone() };
                     self.emit(now_ms, Event::new(EventType::RetireProgress).graft(&gid).room(room.as_deref()).detail(json!({"k": k, "of": self.cfg.retire_k, "probe": if all { "accepted" } else { "rejected" }})));
                     if k >= self.cfg.retire_k {
-                        match plane.runtime_modify(&Self::retire_key(&route), "100") {
+                        match Self::set_retire_weights(plane, &route, true) {
                             Ok(()) => {
                                 next.phase = RetirePhase::Flipped;
                                 next.flipped_at_ms = Some(now_ms);
                                 next.last_canary_ms = None;
-                                self.emit(now_ms, Event::new(EventType::RetireProgress).graft(&gid).room(room.as_deref()).detail(json!({"flipped": Self::retire_key(&route), "weight": 100})));
+                                let fixed = Self::retire_key(&route, crate::envoy::CLUSTER_FIXED);
+                                let buggy = Self::retire_key(&route, crate::envoy::CLUSTER_BUGGY);
+                                let detail = json!({"flipped": fixed, "weight": 100, "weights": {fixed.as_str(): 100, buggy.as_str(): 0}});
+                                self.emit(now_ms, Event::new(EventType::RetireProgress).graft(&gid).room(room.as_deref()).detail(detail));
                             }
                             Err(e) => {
                                 self.alert(now_ms, format!("retire flip failed: {e}"));
@@ -1374,7 +1405,9 @@ impl Controller {
                         let ok = target.as_ref().map(|t| plane.send(CanaryKind::Healthy, t).ok().map(|r| judge(CanaryKind::Healthy, t, &r)));
                         match ok {
                             Some(Some(false)) => {
-                                let _ = plane.runtime_modify(&Self::retire_key(&route), "0");
+                                if let Err(e) = Self::set_retire_weights(plane, &route, false) {
+                                    self.alert(now_ms, format!("retire weights not restored: {e}"));
+                                }
                                 if let Some(r) = self.grafts.get_mut(&gid) {
                                     r.retire = None;
                                 }
@@ -1532,6 +1565,11 @@ impl Controller {
         }
     }
 
+    /// A tap line over `tap::MAX_TAP_LINE` was read and dropped by the socket reader (counted, never parsed).
+    pub fn tap_line_too_long(&mut self) {
+        self.tap.oversize = self.tap.oversize.saturating_add(1);
+    }
+
     /// `d1/ir_suggest`: the latest incident's candidate IR plus `tier()`. Never activates.
     pub fn ir_suggest(&mut self, route_id: Option<&str>, now_ms: u64) -> Result<Value, Reject> {
         let inc = self.incidents.iter().rev().find(|i| route_id.is_none_or(|r| r == i.route_id)).cloned().ok_or_else(|| other::not_found("NO_INCIDENT"))?;
@@ -1648,7 +1686,8 @@ impl Controller {
                 if room_session.is_some() && room_session.as_deref() != rs {
                     return Err(other::forbidden("events of a room need that room's token"));
                 }
-                Ok((200, Value::Array(self.events.since(after_seq, rs).into_iter().map(Event::to_value).collect())))
+                // Paged so the RPC response stays under its cap; wg-api's SSE loop asks again after the last seq.
+                Ok((200, Value::Array(self.events.page(after_seq, rs, crate::events::MAX_EVENTS_PAGE_BYTES))))
             }
             Op::OpenRoom => self.open_room(plane, now_ms).map(|v| (200, v)),
             Op::RoomBreak { room_session } => {

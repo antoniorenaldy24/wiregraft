@@ -75,9 +75,14 @@ pub fn read_request<R: Read>(r: R, peer_ip: &str, max_body: usize) -> Result<Htt
     Ok(req)
 }
 
+/// The head of an SSE response. The stream has no `content-length` and is not chunked, so HTTP/1.1 framing
+/// (RFC 9112 §6.3) makes the body end when the server closes the connection: the head must say
+/// `connection: close`. wg-api closes it after at most 10 minutes; clients resume with `Last-Event-ID`.
+pub const SSE_HEAD: &str = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-store\r\nconnection: close\r\n\r\n";
+
 pub fn write_response<W: Write>(w: &mut W, resp: &HttpResponse) -> std::io::Result<()> {
     if resp.sse.is_some() {
-        write!(w, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-store\r\nconnection: keep-alive\r\n\r\n")?;
+        w.write_all(SSE_HEAD.as_bytes())?;
         w.write_all(&resp.body)?;
         return w.flush();
     }
