@@ -1,0 +1,39 @@
+{
+  "$comment": "Public-claims vocabulary for UI strings (SSOT §0.3, §14.3; docs/SUBMISSION-PLAYBOOK.md). Patterns are case-insensitive JavaScript regular expressions. 'required' sentences must appear verbatim in src/strings.ts.",
+  "forbidden": [
+    { "pattern": "\\bproofs?\\b|\\bproven\\b|\\bproves\\b|proof-carrying", "use": "verification evidence, evidence-gated, checks for, confirms" },
+    { "pattern": "zero[- ]regressions?|regressions? guaranteed|\\bguarantee(d|s)?\\b", "use": "0 counterexamples in N_iid cases (95% bound ≈ 3/N_iid) + D directed + R corpus (no bound)" },
+    { "pattern": "stock envoy", "use": "matches the pass-through baseline (same Envoy build)" },
+    { "pattern": "physically cannot", "use": "the Normalize interpreter never calls local reply (tested, I-13)" },
+    { "pattern": "can never forge|cannot forge", "use": "the agent environment holds no signing key and cannot reach the verifier" },
+    { "pattern": "dual[- ]layer", "use": "advisory agent guardrail (Layer 1) + authoritative runtime gate (Layer 2)" },
+    { "pattern": "grafts? in milliseconds", "use": "the configuration swap takes milliseconds; timeline shown in segments" },
+    { "pattern": "success %|success rate|overall success|blended success|total success", "use": "Affected X% → Y%; Unaffected unchanged at Z%" },
+    { "pattern": "5xx\\s*(→|->|to)\\s*0\\s*%", "use": "Affected X% → Y%; Unaffected unchanged at Z%" },
+    { "pattern": "live outage", "use": "simulated client drift against <backend label>" },
+    { "pattern": "nothing else changed", "use": "2 bytes removed. Request JSON semantics unchanged; framing headers adjusted per I-3." },
+    { "pattern": "the real backend|real backend", "use": "the active pinned backend / our test backend" },
+    { "pattern": "4[- ]eyes|four[- ]eyes", "use": "human approval gate; sandbox: demo approval (unauthenticated session)" },
+    { "pattern": "no llm sees", "use": "designed so that no LLM sees raw captured bytes (not tested)" },
+    { "pattern": "recorded production traffic|production traffic", "use": "live in-memory corpus (RAM only, ≤ 15 min)" },
+    { "pattern": "the ai fixed|ai fixed it|model decided|ai decided|llm decided", "use": "an agent proposed the IR; the tier is computed by a pure function" },
+    { "pattern": "zero changes", "use": "zero backend source changes; requires a filter slot and tap on guardable routes before the incident" },
+    { "pattern": "directly portable|portable to istio", "use": "portable to Envoy; Istio via an EnvoyFilter template [VERIFY-BUILD]" },
+    { "pattern": "zero restarts", "use": "only after GO-3 passes" }
+  ],
+  "required": [
+    "Dry run on live traffic (nothing changed)",
+    "Fix live traffic",
+    "Upstream disagreed: ",
+    "tier = ${tier} (computed)",
+    "2 bytes removed. Request JSON semantics unchanged; framing headers adjusted per I-3.",
+    "Dry run shows no harm, not efficacy.",
+    "Demo approval (unauthenticated session)",
+    "Approve graft: ",
+    "Run the incident",
+    "Watch replay",
+    "Reset room",
+    "No graft possible",
+    "Breaker tripped: "
+  ]
+}

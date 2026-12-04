@@ -33,7 +33,7 @@
 | GO-15 Kiro PBT (Rust) | Wed Dec 2, 20:00 | UNKNOWN | Cut line 3 (reference-model path) |
 | Seeded `PBT-CE` | Wed Dec 2, 23:59 | UNKNOWN | Write it before any other PBT work |
 | Integration checkpoint (end-to-end on VPS, Recorded certs allowed) | Wed Dec 2, 22:00 | UNKNOWN | Re-run Thu 09:00; escalate |
-| GO-17 hallway test with external testers (first run) | Wed Dec 2, night; rerun Thu | UNKNOWN | Run with external testers; cut line 6 if failing |
+| GO-17 hallway test with external testers (first run) | Wed Dec 2, night; rerun Thu | UNKNOWN | Run with external testers using `docs/GO/GO-17/hallway-test.md`; cut line 6 if failing |
 | All other GO-Gates | Fri Dec 4, 12:00 | OPEN | Deadline protocol |
 
 ### 1.4 Truth Table

@@ -2,32 +2,42 @@
 
 > Hand-written. Requirements: `requirements.md`. Design: `design.md`. Execute tasks in dependency order; ignore calendar dates and never apply a cut line unless explicitly instructed.
 
-- [ ] 1. Event-log-first: TS types from `schemas/sse-event.json`; SSE client; JSONL replay loader
+- [x] 1. Event-log-first: TS types from `schemas/sse-event.json`; SSE client; JSONL replay loader
   - _Requirements: REQ-U-01, REQ-U-09_
   - _Gate: GO-10a_
-- [ ] 2. Layout: header strip, stage, context panel, drawer (≤ 5 objects)
+  - Done: `ui/scripts/gen-contracts.mjs` → `ui/src/generated/`; `ui/src/contracts/validator.ts` (schema interpreter, Ajv differential test); `ui/src/events/{sseParser,eventStream,replay,replayPlayer}.ts`; `ui/src/state/view.ts` (one fold for live and replay).
+- [x] 2. Layout: header strip, stage, context panel, drawer (≤ 5 objects)
   - _Requirements: REQ-U-03_
   - _Gate: GO-17_
-- [ ] 3. States S0–S4, S6, E1–E3; Approve gated by promotion event; S6 "Reset room" action
+  - Done: `ui/src/App.tsx`, `ui/src/components/`; ≤ 5 `data-primary-object` asserted at every replay position.
+- [x] 3. States S0–S4, S6, E1–E3; Approve gated by promotion event; S6 "Reset room" action
   - _Requirements: REQ-U-04_
   - _Gate: GO-17_
-- [ ] 4. Two-cohort EKG + KPI tiles with n
+  - Done: `ui/src/state/selectors.ts` (`screenOf`, `promotionRuleHolds`), `ui/src/components/ContextPanel.tsx`.
+- [x] 4. Two-cohort EKG + KPI tiles with n
   - _Requirements: REQ-U-02_
   - _Gate: GO-16_
-- [ ] 5. Labels Live/Recorded/Replay; vocabulary lint on UI strings
+  - Done: `ui/src/components/{Stage,HeaderStrip}.tsx`. The controller does not emit `kpi` yet [VERIFY-BUILD] (`ui/README.md`, known gap 3).
+- [x] 5. Labels Live/Recorded/Replay; vocabulary lint on UI strings
   - _Requirements: REQ-U-05_
-- [ ] 6. Rooms, pairing code display, idle reset, 30-min cap
+  - Done: `ResultBadge` on every result; `ui/src/strings.ts`; `ui/scripts/vocab-lint.mjs` + `vocabulary.json` (in `npm run lint`).
+- [x] 6. Rooms, pairing code display, idle reset, 30-min cap
   - _Requirements: REQ-U-08_
   - _Gate: GO-10a_
-- [ ] 7. Drawer: Probe, Try to cheat, Evidence, Catalog
+  - Done: `ui/src/api/client.ts`, `ui/src/room/session.ts`, `ui/src/app/useOperatingRoom.ts`. wg-api uses a Bearer token, not a cookie (known gap 2).
+- [x] 7. Drawer: Probe, Try to cheat, Evidence, Catalog
   - _Requirements: REQ-U-06, REQ-U-07_
   - _Gate: GO-4_
-- [ ] 8. In-app approval card
+  - Done: `ui/src/components/Drawer.tsx`. Probe body and upstream bytes need a wg-api change [VERIFY-BUILD] (known gap 1).
+- [x] 8. In-app approval card
   - _Requirements: REQ-U-10_
   - _Gate: GO-13_
-- [ ] 9. Accessibility pass; prepare the GO-17 hallway-test script and checklist for external testers
+  - Done: `ui/src/components/ApprovalCard.tsx`, `ui/src/api/{approval,dsse}.ts`.
+- [x] 9. Accessibility pass; prepare the GO-17 hallway-test script and checklist for external testers
   - _Requirements: REQ-U-11_
   - _Gate: GO-17_
-- [ ] 10. Static replay hosting (works when VPS is down)
+  - Done: axe-core and keyboard tests in `ui/src/App.test.tsx`; script and checklist in `docs/GO/GO-17/hallway-test.md`. The hallway test itself is not run (GO-17 stays UNKNOWN).
+- [x] 10. Static replay hosting (works when VPS is down)
   - _Requirements: REQ-U-09_
   - _Gate: GO-10a_
+  - Done: relative-path build with `dist/replay/`; `npm run replay:publish`. The bundled log is a labeled fixture until a recorded run is published.

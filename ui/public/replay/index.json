@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "logs": [
+    {
+      "file": "sample-sandbox-run.jsonl",
+      "title": "Sample sandbox run (fixture)",
+      "source": "fixture",
+      "recorded_at": null,
+      "commit": null
+    }
+  ]
+}
