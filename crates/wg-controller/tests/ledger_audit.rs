@@ -111,20 +111,28 @@ fn the_ledger_key_must_differ_from_every_verifier_key() {
 fn the_ledger_key_is_a_secret_file_and_is_never_printed() {
     let dir = std::env::temp_dir().join(format!("wgc-lkey-{}", wg_controller::canon::random_hex16().expect("rng")));
     std::fs::create_dir_all(&dir).expect("dir");
-    let p = dir.join("ledger.key");
-    std::fs::write(&p, "0b".repeat(32)).expect("write");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o400)).expect("chmod");
-    }
+    // Each key goes to its own new file, made owner-read-only (0400) like a Docker secret. A file is never
+    // rewritten after the chmod: as a non-root user that write fails with EACCES.
+    let secret = |name: &str, contents: &str| {
+        let p = dir.join(name);
+        std::fs::write(&p, contents).expect("write");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o400)).expect("chmod");
+        }
+        p
+    };
+    let p = secret("ledger.key", &"0b".repeat(32));
     let k = LedgerKey::from_secret_file(&p, "ledger-1", false).expect("hex key");
     assert_eq!(k.verifying_key(), LedgerKey::from_seed([0x0b; 32], "x").verifying_key());
     let shown = format!("{k:?}");
     assert!(shown.contains("redacted") && !shown.contains("0b0b"));
     assert!(LedgerKey::from_secret_file(&p, "ledger-1", true).is_err(), "outside /run/secrets");
-    std::fs::write(&p, "short").expect("write");
-    assert!(LedgerKey::from_secret_file(&p, "ledger-1", false).is_err());
+    // Same 0400 mode, so the length check is what refuses it, not the permission check.
+    let short = secret("short.key", "short");
+    let e = LedgerKey::from_secret_file(&short, "ledger-1", false).err().unwrap_or_default();
+    assert!(e.contains("32 raw bytes or 64 hex characters"), "{e}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
