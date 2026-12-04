@@ -23,6 +23,7 @@ export type Milestone =
   | "approve"
   | "graft"
   | "retire_start"
+  | "retire_flip"
   | "retire";
 
 export interface At {
@@ -461,7 +462,10 @@ function apply(d: Draft, e: SseEvent): void {
         aborted: text(det, "aborted", 300),
       };
       milestone(d, "retire_start", at);
-      if (flipped) marker(d, at, "flip", "backend-fixed weight 100");
+      if (flipped) {
+        milestone(d, "retire_flip", at);
+        marker(d, at, "flip", "backend-fixed weight 100");
+      }
       break;
     }
     case "retired":

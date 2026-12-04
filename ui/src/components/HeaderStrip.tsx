@@ -24,6 +24,7 @@ function stepText(s: TimelineStep): string {
 function budgetText(s: TimelineStep): string {
   if (s.key === "approve") return T.stepHuman;
   if (!s.budget) return "";
+  if (s.key === "retire" && s.budget.kind === "max") return T.budgetRetire(s.budget.s);
   return s.budget.kind === "max" ? T.budgetMax(s.budget.s) : T.budgetTarget(s.budget.s);
 }
 

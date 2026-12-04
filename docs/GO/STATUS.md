@@ -20,21 +20,50 @@
 | Item | Due (WIB) | Status | Rule if no evidence by due time |
 | --- | --- | --- | --- |
 | Kiro credits (solo builder) | Wed Dec 2, 03:00 | **DONE (REDEEMED, 4,000 credits)** | Recorded in `docs/ADMIN.md` (date and plan only; never the voucher code) |
-| D-01 Student status (solo builder) | Thu Dec 3, 18:00 | OPEN | Student box unchecked |
-| D-02 Targets | Wed Dec 2, 16:00 (hard) | UNKNOWN | Cut line 2: test backend is the active pinned backend |
-| D-03 VPS | Tue Dec 1, 18:00 | UNKNOWN | ≥ 4 vCPU, 8 GB |
+| D-01 Student status (solo builder) | Thu Dec 3, 18:00 | **DEFAULT APPLIES** (no evidence recorded by the due time) | Student box unchecked |
+| D-02 Targets | Wed Dec 2, 16:00 (hard) | **DEFAULT APPLIES**: cut line 2. The active pinned backend is our test backend (`deploy/demo/backend/`); no real OSS backend was pinned | Cut line 2: test backend is the active pinned backend |
+| D-03 VPS | Tue Dec 1, 18:00 | **DEFAULT APPLIES** (no VPS recorded; no hosted sandbox URL yet) | ≥ 4 vCPU, 8 GB |
 | D-04 Track owners | — | **DONE (solo builder owns all tracks)** | — |
 | D-05 Crew backend language | Wed Dec 2, 16:00 | DEFAULT APPLIES | Python |
-| D-06 ECDS Option G/F | Wed Dec 2, 20:00 | UNKNOWN | G if GO-14 S6 passed with G, else F |
-| D-07 Body-size / `content-length` strategy | After GO-14 S2/S10 | OPEN | Replace CL; read actual buffer length |
-| D-08 Envoy digest | After GO-14 | OPEN | Latest ≥ 1.39.1 patch used in GO-14 |
-| D-13 Interpreter ABI path (R/S) | Wed Dec 2, 20:00 | UNKNOWN | S, with S wording |
-| GO-14 Envoy spike | Wed Dec 2, 18:00 (hard stop for S1, S2, S4, S5, S6) | UNKNOWN | Cut line 4 (Plan B); D-07/D-08 never decided on partial data |
-| GO-15 Kiro PBT (Rust) | Wed Dec 2, 20:00 | UNKNOWN | Cut line 3 (reference-model path) |
-| Seeded `PBT-CE` | Wed Dec 2, 23:59 | UNKNOWN | Write it before any other PBT work |
-| Integration checkpoint (end-to-end on VPS, Recorded certs allowed) | Wed Dec 2, 22:00 | UNKNOWN | Re-run Thu 09:00; escalate |
-| GO-17 hallway test with external testers (first run) | Wed Dec 2, night; rerun Thu | UNKNOWN | Run with external testers using `docs/GO/GO-17/hallway-test.md`; cut line 6 if failing |
-| All other GO-Gates | Fri Dec 4, 12:00 | OPEN | Deadline protocol |
+| D-06 ECDS Option G/F | Wed Dec 2, 20:00 | **F**. GO-14 S6 passed with option F only ([`GO-14/S6.json`](GO-14/S6.json)); G was never run, and `wg-controller` has no gRPC ECDS server. The demo stack renders `--ecds f` | G if GO-14 S6 passed with G, else F |
+| D-07 Body-size / `content-length` strategy | After GO-14 S2/S10 | **DECIDED (default)**: replace CL; read the actual buffer (`get_http_request_body(0, u32::MAX)`). S10: `body_size` equals the buffer length in both modes. It grows per call while buffering and is per chunk when the filter continues (s10c calls in [`GO-14/S10.json`](GO-14/S10.json); the summary's "cumulative" label for s10c is wrong). S5: CL replace gives correct framing H1/H2 ([`GO-14/S5.json`](GO-14/S5.json)) | Replace CL; read actual buffer length |
+| D-08 Envoy digest | After GO-14 | **DECIDED**: `envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4`, the image used in GO-14 ([`GO-14/summary.md`](GO-14/summary.md)) and in `deploy/docker-compose.demo.yml` | Latest ≥ 1.39.1 patch used in GO-14 |
+| D-13 Interpreter ABI path (R/S) | Wed Dec 2, 20:00 | **R** (raw ABI, `crates/wg-abi`, commit `36bd5f5`). Build-verified only: the import gate of `scripts/build-wasm.ps1` passed on a clean build of `05b9f92` (wg-normalize imports equal the 10-entry allowlist, no `proxy_send_local_response`). These modules have not been loaded in Envoy yet (GO-14 used the spike's probe modules), and GO-2 did not pass, so the public wording stays "never calls local reply (tested, I-13)" | S, with S wording |
+| GO-14 Envoy spike | Wed Dec 2, 18:00 (hard stop for S1, S2, S4, S5, S6) | **PARTIAL**: S1–S6 and S10 PASS (Live, 2026-12-03, [`GO-14/summary.md`](GO-14/summary.md)). S7–S9 and S11–S16 have no script and were not run. Cut line 4 does not apply, because every hard-stop step passed | Cut line 4 (Plan B); D-07/D-08 never decided on partial data |
+| GO-15 Kiro PBT (Rust) | Wed Dec 2, 20:00 | **FAIL**: no Kiro IDE PBT run is evidenced. Cut line 3 applies: Python reference models (`scripts/pbt-reference/`) plus Rust differentials (`crates/graft-ir/tests/reference_model.rs`, `crates/tokenizer/tests/reference_model.rs`), commit `0d9a0da` | Cut line 3 (reference-model path) |
+| Seeded `PBT-CE` | Wed Dec 2, 23:59 | **DONE**: PBT-CE-001 (`origin: seeded-fault`, [`../PBT-COUNTEREXAMPLES.md`](../PBT-COUNTEREXAMPLES.md)), commit `e54523e` | Write it before any other PBT work |
+| Integration checkpoint (end-to-end on VPS, Recorded certs allowed) | Wed Dec 2, 22:00 | **FAIL**: no VPS run recorded. A local Docker stack exists (`deploy/docker-compose.demo.yml`, commit `05b9f92`); no run of it is recorded here | Re-run Thu 09:00; escalate |
+| GO-17 hallway test with external testers (first run) | Wed Dec 2, night; rerun Thu | **FAIL**: not run; script ready in [`GO-17/hallway-test.md`](GO-17/hallway-test.md) | Run with external testers using `docs/GO/GO-17/hallway-test.md`; cut line 6 if failing |
+| All other GO-Gates | Fri Dec 4, 12:00 | See "GO-Gate results" below | Deadline protocol |
+
+### GO-Gate results (marked 2026-12-04 17:20 WIB, before the 18:00 freeze)
+
+Marked from the evidence committed in this repository. Every due time in §12.6 has passed, so a gate without committed evidence is FAIL. A row turns PASS only when its evidence is committed and linked here. Host-side tests (Rust, Python, Vitest) show that the logic exists. They are not gate evidence, because each gate needs a run on Envoy, the stack or the Kiro IDE.
+
+| Gate | Result | What exists / what is missing | Consequence (§12.6) |
+| --- | --- | --- | --- |
+| GO-1 | **FAIL** | No real OSS backend was pinned (D-02 default); row A (real crash) not run (`crates/wg-block/GO1-ROW-A.md`) | "Our test backend" wording; Block on the test backend or omitted |
+| GO-2 | **FAIL** | Step 0 import gate passed on a clean build of `05b9f92` (see D-13). Missing: an interpreter certificate (0 fuzzing CPU-hours; panic gate not met, with 29 / 31 / 23 std/alloc panic-related functions linked in wg-normalize / wg-block / wg-passthrough; the feature check is generic `wasm2`, not the pinned V8). The only graft certificate is checked against the verifier's native model (`HarnessKind::NativeModel`), not Envoy. The canary-string disk scan was not run. Module hashes: [`../PINNING.md`](../PINNING.md) | Hero uses replay; certificate claims removed |
+| GO-3 | **FAIL** | S6 swapped ECDS (option F) without a restart, using the spike's probe modules. WORKERS_READY ≤ 2 s on the live stack and the Kiro agent driving the swap over MCP are not evidenced | "Zero restarts" removed; option F |
+| GO-4 | **FAIL** | `/tier` and `/sandbox/{room}/cheat` (real Layer 2, 403 `TIER_MISMATCH`) are implemented with host tests; no recorded run; the Kiro block was not shown | Refuse beat recorded only |
+| GO-5 | **FAIL** | Promotion rule, veto latch and breaker exist with host tests against `sim::SimEnvoy`; no recorded run on Envoy stats | Dry-run claims removed; replay |
+| GO-6 | **FAIL** | Self-expiry exists with host tests; no clip with the controller stopped | "Expires by itself" removed |
+| GO-7 | **FAIL** | Not run | "Portable" removed |
+| GO-8 | **FAIL** | Typed features and the injection suite exist as host tests; nothing feeds the tap receiver from Envoy (`deploy/demo/README.md`, limitation 1) | Wording fallback |
+| GO-9 | **FAIL** | T-G1–T-G10 exist as controller host tests; T-P1–T-P5 and T-PM1–T-PM3 were not run on a host or in the IDE | Trust-domain claims removed |
+| GO-10a | **FAIL** | `make demo` was not run on a clean machine; one room per IP behind the proxy | One room + replay |
+| GO-10b | **FAIL** | Retire flow exists with host tests and the demo smoke script (`deploy/demo/smoke.py`); no recorded run | Retire from replay, labeled |
+| GO-11 | **FAIL** | `wg-gate` exists with tests; the IDE hooks file `ops/.kiro/hooks/wiregraft.json` was not created; no Permissions prompt observed | Layer 1 claim narrowed to Permissions or removed |
+| GO-12 | **FAIL** | Not run; the VM-failure and local-5xx breaker inputs have no stats source in the live stack (`unsourced.*` names in `crates/wg-controller/src/envoy.rs`) | Blast-radius claim removed |
+| GO-13 | **FAIL** | Approval bindings and demo scope exist with host tests; the keyed path with a `make demo` ephemeral key is not built | Approval-binding claims removed |
+| GO-14 | **PARTIAL** | See the ledger row above | Cut line 4 not applied |
+| GO-15 | **FAIL** | See the ledger row above | Reference-model path (§6.9) |
+| GO-16 | **FAIL** | No load harness; no `docs/BENCHMARKS.md` | No numbers or target claims |
+| GO-17 | **FAIL** | Not run | UX cuts (§12.8) |
+| GO-18 | **FAIL** | `wiregraft-oncall-crew` has its spec-first genesis commit only | Crew bonus not submitted |
+| GO-19 | **FAIL** | `docs/WHY-NOT-REGEX.md` does not exist | §2.6 regex claim removed |
+
+The hero flow gates GO-2, GO-3, GO-5 and GO-10a failed, so §0.4 rule 4 applies: the sandbox and video use the interactive replay, labeled REPLAY. The replay bundled in `ui/public/replay/` is a labeled fixture, not a recorded run, until a recorded run is published (`npm run replay:publish`).
 
 ### 1.4 Truth Table
 

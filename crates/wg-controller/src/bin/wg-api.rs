@@ -74,6 +74,11 @@ fn run(args: &[String]) -> Result<(), String> {
                     Ok(mut a) => a.handle(&next, &mut rpc, now_ms()),
                     Err(_) => return,
                 };
+                // A failed poll (e.g. CONTROLLER_UNAVAILABLE) returns a JSON error body, not SSE frames. Never
+                // write it into the event stream: close the connection, and the client reconnects with Last-Event-ID.
+                if r.status != 200 || r.sse.is_none() {
+                    return;
+                }
                 if std::io::Write::write_all(&mut out, &r.body).is_err() {
                     return;
                 }

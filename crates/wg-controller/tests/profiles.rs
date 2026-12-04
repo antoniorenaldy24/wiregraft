@@ -55,6 +55,33 @@ fn every_push_carries_fail_open_and_never_the_deprecated_field() {
     }
 }
 
+#[test]
+fn the_production_controller_refuses_relaxed_interpreter_thresholds() {
+    use wg_controller::controller::Controller;
+    use wg_controller::ledger::Ledger;
+    let new = |c| Controller::new(c, Ledger::new(fixtures::ledger_key())).err();
+    let production = || fixtures::config(ProfileName::Production, fixtures::AUDIENCE, fixtures::T0_MS);
+    assert_eq!(new(production()), None, "the default thresholds are the production floor");
+    for h in [1.99, 0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let mut c = production();
+        c.interpreter_thresholds.min_fuzz_cpu_hours = h;
+        assert!(new(c).is_some_and(|e| e.contains("min_fuzz_cpu_hours")), "{h} CPU-hours");
+    }
+    for p in ["I-4", "I-15", "I-16"] {
+        let mut c = production();
+        c.interpreter_thresholds.required_properties.retain(|x| x != p);
+        assert!(new(c).is_some_and(|e| e.contains(p)), "{p} dropped");
+    }
+    let mut stricter = production();
+    stricter.interpreter_thresholds.min_fuzz_cpu_hours = 8.0;
+    stricter.interpreter_thresholds.required_properties.push("I-2B".into());
+    assert_eq!(new(stricter), None, "stricter than the floor is fine");
+    // The demo stand-in certificate records 0 fuzzing hours; only the demo profile accepts that.
+    let mut demo = fixtures::config(ProfileName::Demo, fixtures::AUDIENCE, fixtures::T0_MS);
+    demo.interpreter_thresholds.min_fuzz_cpu_hours = 0.0;
+    assert_eq!(new(demo), None);
+}
+
 fn write(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, bytes).expect("write");

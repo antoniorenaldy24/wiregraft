@@ -2,41 +2,51 @@
 
 > Hand-written. Requirements: `requirements.md`. Design: `design.md`. Execute tasks in dependency order; ignore calendar dates and never apply a cut line unless explicitly instructed.
 
-- [ ] 1. `wg-controller` (no internet listener, ledger key) and `wg-api` (no keys) with fixed-schema RPC
+- [x] 1. `wg-controller` (no internet listener, ledger key) and `wg-api` (no keys) with fixed-schema RPC
   - _Requirements: REQ-CT-13, REQ-CT-08_
   - _Gate: GO-9_
-- [ ] 2. Layer 2 checks 1–11 with exact error codes; negative tests T-G1–T-G10
+  - Done: `src/bin/wg-controller.rs` (Unix sockets only), `src/rpc.rs`; `tests/api.rs::the_controller_has_no_internet_listener_and_wg_api_holds_no_keys`, `tests/ledger_audit.rs::the_ledger_key_must_differ_from_every_verifier_key` (`f3b8c73`). The runtime listener check belongs to GO-9.
+- [x] 2. Layer 2 checks 1–11 with exact error codes; negative tests T-G1–T-G10
   - _Requirements: REQ-T-01_
   - _Gate: GO-13_
+  - Done: `src/gate.rs::run`, `src/error.rs`; `tests/gate.rs` `t_g1_certificate` to `t_g10_auto_demo_is_never_valid_for_a2_or_outside_demo` (`f3b8c73`).
 - [ ] 3. ECDS server (G) / file writer (F), `vm_id`, `version_info`, WORKERS_READY, rollback
   - _Requirements: REQ-CT-03_
   - _Gate: GO-3, GO-14_
 - [ ] 4. Ungraft via mode OFF; unload only at retire/expiry/revocation; reconnect re-push with expiry check
   - _Requirements: REQ-CT-04, REQ-CT-05_
   - _Gate: GO-14_
-- [ ] 5. Stats scraper with latching and reset detection; promotion record per `schemas/promotion-record.json`
+- [x] 5. Stats scraper with latching and reset detection; promotion record per `schemas/promotion-record.json`
   - _Requirements: REQ-CT-02, REQ-O-03_
   - _Gate: GO-5, GO-14_
+  - Done: `src/stats.rs`, `src/promotion.rs`; tests in `tests/promotion.rs` (`f3b8c73`).
 - [ ] 6. Canary prober + breaker + VM-failure re-push + coverage alert
   - _Requirements: REQ-CT-01, REQ-T-03, REQ-CT-06_
   - _Gate: GO-5, GO-12_
-- [ ] 7. Approvals per `schemas/approval.json`; demo scope check 11; pairing
+- [x] 7. Approvals per `schemas/approval.json`; demo scope check 11; pairing
   - _Requirements: REQ-T-04_
   - _Gate: GO-13_
-- [ ] 8. Revocation watcher (≤ 5 s ungraft)
+  - Done: `src/approval.rs`, gate checks 4–6 and 11; tests in `tests/approvals.rs`, `tests/gate.rs` (`f3b8c73`).
+- [x] 8. Revocation watcher (≤ 5 s ungraft)
   - _Requirements: REQ-T-02_
-- [ ] 9. Ledger (hash-chained, transitions only) + audit log with quotas
+  - Done: `Controller::watch_revocations`; `tests/revocation.rs::revoking_the_module_unloads_an_enforcing_graft_within_5_s` (simulated time, up to the push; `f3b8c73`).
+- [x] 9. Ledger (hash-chained, transitions only) + audit log with quotas
   - _Requirements: REQ-CT-07_
-- [ ] 10. API endpoints, D1 token binding, rate limits, SSE per `schemas/sse-event.json`
+  - Done: `src/ledger.rs`, `src/audit.rs`; tests in `tests/ledger_audit.rs` (`f3b8c73`). The audit log lives in wg-api memory only.
+- [x] 10. API endpoints, D1 token binding, rate limits, SSE per `schemas/sse-event.json`
   - _Requirements: REQ-CT-08_
-- [ ] 11. `/tier` and `/sandbox/{room}/cheat`
+  - Done: `src/api.rs` endpoints, D1 binding, rate limits and SSE; tests in `tests/api.rs`, `tests/rpc_framing.rs` (`f3b8c73`, framing fixed in `64d4b3c`). The SSE poll loop in `src/bin/wg-api.rs` has no test.
+- [x] 11. `/tier` and `/sandbox/{room}/cheat`
   - _Requirements: REQ-CT-09_
   - _Gate: GO-4_
+  - Done: `Api::tier`, `Controller::room_cheat`; `tests/api.rs::the_cheat_endpoint_returns_the_real_layer_2_answer` (`f3b8c73`).
 - [ ] 12. Tap receiver + RAM ring + typed features + incident engine
   - _Requirements: REQ-CT-10, REQ-CT-11_
   - _Gate: GO-8_
-- [ ] 13. Retire probe + weighted flip
+- [x] 13. Retire probe + weighted flip
   - _Requirements: REQ-CT-12_
   - _Gate: GO-10b_
-- [ ] 14. Profiles and thresholds; derive `failure_policy` from tier and mode (§7.6)
+  - Done: `start_retire`, `retire_step`; tests in `tests/retire.rs` against `sim::SimEnvoy` (`f3b8c73`, weights reworked in `64d4b3c`).
+- [x] 14. Profiles and thresholds; derive `failure_policy` from tier and mode (§7.6)
   - _Requirements: REQ-CT-14, REQ-IR-07_
+  - Done: `src/profile.rs`; tests in `tests/profiles.rs`, including the production threshold guard in `Controller::new` (`f3b8c73`).

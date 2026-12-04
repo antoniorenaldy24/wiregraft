@@ -258,6 +258,21 @@ pub struct Controller {
 const MAX_ALERTS: usize = 200;
 const MAX_PUSH_LOG: usize = 10_000;
 
+/// Defense in depth for check 10: under `production` the interpreter thresholds are never below the defaults
+/// (≥ 2 fuzzing CPU-hours; I-4, I-15 and I-16 required), whichever path built the configuration.
+/// `live::apply_demo_fuzz_threshold` already refuses a relaxed value outside the `demo` profile.
+fn check_production_thresholds(t: &InterpreterThresholds) -> Result<(), String> {
+    let floor = InterpreterThresholds::default();
+    let h = t.min_fuzz_cpu_hours;
+    if !(h.is_finite() && h >= floor.min_fuzz_cpu_hours) {
+        return Err(format!("production profile: min_fuzz_cpu_hours is {h}, it must be at least {}", floor.min_fuzz_cpu_hours));
+    }
+    if let Some(p) = floor.required_properties.iter().find(|p| !t.required_properties.contains(p)) {
+        return Err(format!("production profile: interpreter property {p} must be required"));
+    }
+    Ok(())
+}
+
 fn label_for(catalog: bool) -> Label {
     if catalog {
         Label::Recorded
@@ -271,6 +286,9 @@ impl Controller {
         ledger.key().check_distinct(&cfg.verifier_keys)?;
         if !cfg.modules.iter().any(|m| m.name == "wg-passthrough") {
             return Err("the module store has no wg-passthrough".into());
+        }
+        if cfg.profile == ProfileName::Production {
+            check_production_thresholds(&cfg.interpreter_thresholds)?;
         }
         let mut slots = BTreeMap::new();
         for r in &cfg.routes {

@@ -10,14 +10,14 @@
 
 | Item | Value | Recorded by | Date |
 | --- | --- | --- | --- |
-| Envoy image digest | `sha256:<fill>` | A | after GO-14 |
-| Envoy version / V8 version | `<fill>` | A | after GO-14 |
-| Rust toolchain | `<fill>` | A | — |
-| Active pinned backend digest + commit | `<fill>` | A | after D-02 |
-| `backend-fixed` digest + patch SHA | `<fill>` | A | after GO-10b |
-| `wg-normalize` module SHA-256 (stripped / unstripped) | `<fill>` | A | after GO-2 |
-| `wg-block` module SHA-256 | `<fill>` | A | — |
-| `wg-passthrough` module SHA-256 | `<fill>` | A | — |
+| Envoy image digest | `envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4` (GO-14 runs; `deploy/docker-compose.demo.yml`) | A | 2026-12-03 |
+| Envoy version / V8 version | Envoy `1.39.1` (`b579d07d3ad7ee11d32b105e91a5a39ad24718d7/1.39.1/Clean/RELEASE/BoringSSL`, GO-14 S1) / V8 `<fill>` (not recorded) | A | 2026-12-03 |
+| Rust toolchain | `rustc 1.100.1 (20ddd0171 2026-11-25)`, `wasm-tools 1.264.0`; host toolchain, no `rust-toolchain.toml`, no pinned build image | A | 2026-12-04 |
+| Active pinned backend digest + commit | Our test backend (`deploy/demo/backend/`); image `python:3.12-slim` pinned by tag only; no real OSS backend (D-02 default) | A | 2026-12-04 |
+| `backend-fixed` digest + patch SHA | Our test backend in fixed mode (`deploy/demo/backend/`), same image; no patch SHA | A | 2026-12-04 |
+| `wg-normalize` module SHA-256 (stripped / unstripped) | `377ec09035eff76f04964b1f6f1b924d7dcf4c308b3dce5e13a75a2fe094f86f` / `aceebcdabd027a0cb4fab361864229a60c20eacd60f754ff7dfd8af738c91aaa` (build of `05b9f92` with `scripts/build-wasm.ps1`). Host-dependent: the module embeds absolute source paths | A | 2026-12-04 |
+| `wg-block` module SHA-256 | `03ba1776b86282cf437cc565beea0b48ed994b651673de419f9c00a4b10bf18a` stripped (build of `05b9f92` with `scripts/build-wasm.ps1`). Host-dependent, as for `wg-normalize` | A | 2026-12-04 |
+| `wg-passthrough` module SHA-256 | `85d14c23e10168f5cbf4a3c8d92b41d0a9abe8a93044d36cb43f6ea4ac3a94b9` stripped (build of `05b9f92` with `scripts/build-wasm.ps1`; the module embeds no host path) | A | 2026-12-04 |
 | Verifier key ID | `wg-verifier-2026-12` | B | — |
 | Kiro IDE / CLI versions | `<fill>` | B | — |
 

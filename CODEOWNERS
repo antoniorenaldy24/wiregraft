@@ -2,16 +2,16 @@
 # Replace OWNER with the GitHub username of the repository owner (the solo builder) before the first push,
 # and enable "Require review from Code Owners" in branch protection for main.
 
-/policy/                                @OWNER
-/policy/approvers.toml                  @OWNER
-/policy/revocations.toml                @OWNER
-/policy/normalization.toml              @OWNER
-/policy/response-normalization.toml     @OWNER
-/policy/effective-config-diff.toml      @OWNER
-/schemas/                               @OWNER
-/keys/                                  @OWNER
-/SSOT-Kiroween.md                       @OWNER
-/.kiro/steering/                        @OWNER
-/scripts/                               @OWNER
-/.github/                               @OWNER
-/CODEOWNERS                             @OWNER
+/policy/                                @antoniorenaldy24
+/policy/approvers.toml                  @antoniorenaldy24
+/policy/revocations.toml                @antoniorenaldy24
+/policy/normalization.toml              @antoniorenaldy24
+/policy/response-normalization.toml     @antoniorenaldy24
+/policy/effective-config-diff.toml      @antoniorenaldy24
+/schemas/                               @antoniorenaldy24
+/keys/                                  @antoniorenaldy24
+/SSOT-Kiroween.md                       @antoniorenaldy24
+/.kiro/steering/                        @antoniorenaldy24
+/scripts/                               @antoniorenaldy24
+/.github/                               @antoniorenaldy24
+/CODEOWNERS                             @antoniorenaldy24

@@ -15,14 +15,14 @@
 | D-03 | VPS | Provider/size | ≥ 4 vCPU, 8 GB | Tue 18:00 | UNKNOWN |
 | D-04 | Track owners | Solo builder owns all tracks | Solo builder | — | DECIDED |
 | D-05 | Crew backend language | Python / TypeScript | Python | Wed 16:00 | OVERDUE (default applies) |
-| D-06 | ECDS option | G (gRPC) / F (file) | G | Wed 20:00 | OPEN |
-| D-07 | `content-length` / body-size strategy | Per S5/S10 | Replace CL; read actual buffer | After S2/S10 | OPEN |
-| D-08 | Envoy digest | Pinned ≥ 1.39.1 | Latest patch | After GO-14 | OPEN |
+| D-06 | ECDS option | G (gRPC) / F (file) | G | Wed 20:00 | **F**. GO-14 S6 passed with option F only (`docs/GO/GO-14/S6.json`); G was never run, and `wg-controller` has no gRPC ECDS server. The demo stack renders `--ecds f` |
+| D-07 | `content-length` / body-size strategy | Per S5/S10 | Replace CL; read actual buffer | After S2/S10 | **DECIDED (default)**: replace CL; read the actual buffer (`get_http_request_body(0, u32::MAX)`). S10: `body_size` equals the buffer length in both modes. It grows per call while buffering and is per chunk when the filter continues (s10c calls in `docs/GO/GO-14/S10.json`; the summary's "cumulative" label for s10c is wrong). S5: CL replace gives correct framing H1/H2 (`docs/GO/GO-14/S5.json`) |
+| D-08 | Envoy digest | Pinned ≥ 1.39.1 | Latest patch | After GO-14 | **DECIDED**: `envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4`, the image used in GO-14 (`docs/GO/GO-14/summary.md`) and in `deploy/docker-compose.demo.yml` |
 | D-09 | `MAX_BODY` | 256 KiB / 1 MiB | 256 KiB (262144), equal to tap `max_buffered_rx_bytes` | — | DECIDED |
 | D-10 | Rooms | 1 / 3 | 3 | Thu 12:00 | OPEN |
 | D-11 | Block in video | Yes / No | Yes if GO-1 row A | Fri 09:00 | OPEN |
 | D-12 | `bool_from_lexical` | Ship / Cut | Cut if behind | Thu 12:00 | OPEN |
-| D-13 | Interpreter ABI path | R raw ABI / S SDK | Attempt R; S at Wed 20:00 | Wed 20:00 | OPEN |
+| D-13 | Interpreter ABI path | R raw ABI / S SDK | Attempt R; S at Wed 20:00 | Wed 20:00 | **R** (raw ABI, `crates/wg-abi`, commit `36bd5f5`). Build-verified only: the import gate of `scripts/build-wasm.ps1` passed on a clean build of `05b9f92` (wg-normalize imports equal the 10-entry allowlist, no `proxy_send_local_response`). These modules have not been loaded in Envoy yet (GO-14 used the spike's probe modules), and GO-2 did not pass, so the public wording stays "never calls local reply (tested, I-13)" |
 | D-14 | Breaker response to VM failures | Re-push + alert / ungraft | Re-push + alert; suspect after ≥ 3 in 60 s | Wed 22:00 | PROPOSED |
 
 ## 18. Risk Register

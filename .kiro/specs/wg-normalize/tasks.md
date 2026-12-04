@@ -2,35 +2,44 @@
 
 > Hand-written. Requirements: `requirements.md`. Design: `design.md`. Execute tasks in dependency order; ignore calendar dates and never apply a cut line unless explicitly instructed.
 
-- [ ] 1. D-13 step 0: `crates/wg-abi` raw-ABI attempt (time-box 4 h of work), import allowlist check; record the R or S result for D-13 in `docs/GO/STATUS.md`
+- [x] 1. D-13 step 0: `crates/wg-abi` raw-ABI attempt (time-box 4 h of work), import allowlist check; record the R or S result for D-13 in `docs/GO/STATUS.md`
   - _Requirements: REQ-N-06, REQ-N-11_
   - _Gate: GO-2_
-- [ ] 2. `wg-passthrough`: Continue everywhere, `wg.on_configure`, minimal imports
+  - Done: `crates/wg-abi`, `crates/wg-abi/D-13.md`, the import gate in `scripts/build-wasm.ps1`, `tests/hygiene.rs::the_raw_abi_declares_exactly_the_allowlist_and_no_local_reply` (`36bd5f5`). D-13 = R recorded in `docs/GO/STATUS.md` (build-verified; the module has not been loaded in Envoy yet).
+- [x] 2. `wg-passthrough`: Continue everywhere, `wg.on_configure`, minimal imports
   - _Requirements: REQ-N-10_
-- [ ] 3. State machine Idle/Buffering/Bypass/Done with modes OFF/OBSERVE/ENFORCE and shared eligibility
+  - Done: Unit tests in `crates/wg-passthrough/src/lib.rs`; imports are `proxy_define_metric`, `proxy_increment_metric`, `proxy_log` only (`36bd5f5`).
+- [x] 3. State machine Idle/Buffering/Bypass/Done with modes OFF/OBSERVE/ENFORCE and shared eligibility
   - _Requirements: REQ-N-01, REQ-N-02, REQ-N-03_
   - _Gate: GO-14_
-- [ ] 4. ENFORCE path: actual buffer length, `set_http_request_body(0, orig_len, new)`, `content-length` replace, `x-wiregraft-action`
+  - Done: `src/stream.rs`, `src/meta.rs::analyze`; tests in `config_and_eligibility.rs`, `enforce.rs`, `observe.rs` (host model, `36bd5f5`).
+- [x] 4. ENFORCE path: actual buffer length, `set_http_request_body(0, orig_len, new)`, `content-length` replace, `x-wiregraft-action`
   - _Requirements: REQ-N-04, REQ-B-03, REQ-N-05_
   - _Gate: GO-14_
-- [ ] 5. Buffer accounting gauge with decrement on every termination incl. `on_done` (I-16)
+  - Done: `stream.rs::finish_enforce`; tests in `enforce.rs`, `pbt.rs::complete_requests_preserve_values_and_framing` (host model, `36bd5f5`).
+- [x] 5. Buffer accounting gauge with decrement on every termination incl. `on_done` (I-16)
   - _Requirements: REQ-S-01_
   - _Gate: GO-14_
-- [ ] 6. Overflow, global and per-source caps → Bypass
+  - Done: `Shared::acquire`/`release`; `buffers_and_expiry.rs::every_termination_path_gives_the_slot_back_exactly_once`, PBT-CE-005 (`36bd5f5`). GO-14 S12 not run.
+- [x] 6. Overflow, global and per-source caps → Bypass
   - _Requirements: REQ-S-02_
-- [ ] 7. OBSERVE: streaming decision, correlation `decided/undetermined/aborted`, veto counter
+  - Done: `wg.overflow_bypass`, `wg.cap_bypass`; tests in `buffers_and_expiry.rs`, `pbt.rs::interleaved_streams_under_caps` (`36bd5f5`).
+- [x] 7. OBSERVE: streaming decision, correlation `decided/undetermined/aborted`, veto counter
   - _Requirements: REQ-O-01, REQ-N-07_
   - _Gate: GO-5, GO-14_
+  - Done: Tests in `observe.rs`, `dry_run_counters.rs`, `pbt.rs::observe_and_enforce_agree` (host model; `36bd5f5`, counters extended in `64d4b3c`). The Envoy differential (REQ-O-01) and GO-5 have not run.
 - [ ] 8. Self-expiry via `proxy_get_current_time_nanoseconds` (I-8, GO-6 5 s TTL clip)
   - _Requirements: REQ-S-03_
   - _Gate: GO-6_
-- [ ] 9. Signed-request, encoding, idempotency passthrough
+- [x] 9. Signed-request, encoding, idempotency passthrough
   - _Requirements: REQ-N-02, REQ-N-08_
+  - Done: `meta.rs`; tests in `config_and_eligibility.rs`, `enforce.rs::ineligible_requests_are_never_paused_or_read` (`36bd5f5`).
 - [ ] 10. Metrics with flat names + `stats_tags`
   - _Requirements: REQ-N-09_
 - [ ] 11. Build pipeline: profile, `wasm-tools strip` provenance, feature validation, panic gate, no mutable globals lint; interpreter certificate request
   - _Requirements: REQ-N-11_
   - _Gate: GO-2_
-- [ ] 12. Host-model state-machine PBT with random chunking and termination
+- [x] 12. Host-model state-machine PBT with random chunking and termination
   - _Requirements: REQ-S-01, REQ-N-03_
   - _Gate: GO-14_
+  - Done: `tests/pbt.rs` with random chunking and terminations (complete, reset, cancel, local reply, trap, done/delete); host model in `tests/common/mod.rs`; PBT-CE-004, PBT-CE-005 (`36bd5f5`).

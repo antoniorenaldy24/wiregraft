@@ -60,20 +60,22 @@ static_resources:
                       # Stats only (no routing effect): the two KPI cohorts of the guarded route (ui-console
                       # design §14.4). First match wins, so canaries are counted apart from both cohorts.
                       # Read by wg-controller as vhost.app.vcluster.<name>.upstream_rq_{total,2xx} [VERIFY-BUILD].
+                      # `:path` keeps the query string, while the route's `path` match ignores it, so the cohorts
+                      # match the path with an optional query (regex ^/api/v1/items(\?.*)?$) [VERIFY-BUILD].
                       virtual_clusters:
                         - name: wg_canary
                           headers:
-                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":path", string_match: { safe_regex: { regex: "^/api/v1/items(\\?.*)?$" } } }
                             - { name: ":method", string_match: { exact: "POST" } }
                             - { name: x-wiregraft-canary, present_match: true }
                         - name: wg_affected
                           headers:
-                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":path", string_match: { safe_regex: { regex: "^/api/v1/items(\\?.*)?$" } } }
                             - { name: ":method", string_match: { exact: "POST" } }
                             - { name: user-agent, string_match: { prefix: "app/4.2" } }
                         - name: wg_unaffected
                           headers:
-                            - { name: ":path", string_match: { exact: "/api/v1/items" } }
+                            - { name: ":path", string_match: { safe_regex: { regex: "^/api/v1/items(\\?.*)?$" } } }
                             - { name: ":method", string_match: { exact: "POST" } }
                       routes:
                         - name: guarded_items_post

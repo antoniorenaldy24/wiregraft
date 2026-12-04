@@ -1706,14 +1706,14 @@ Tracks: **A** data plane + verifier; **B** control plane, Kiro, trust, docs; **C
 | D-03 | VPS | Provider/size | ≥ 4 vCPU, 8 GB | Tue 18:00 | UNKNOWN |
 | D-04 | Track owners | Solo builder owns all tracks | Solo builder | — | DECIDED |
 | D-05 | Crew backend language | Python / TypeScript | Python | Wed 16:00 | OVERDUE (default applies) |
-| D-06 | ECDS option | G (gRPC) / F (file) | G | Wed 20:00 | OPEN |
-| D-07 | `content-length` / body-size strategy | Per S5/S10 | Replace CL; read actual buffer | After S2/S10 | OPEN |
-| D-08 | Envoy digest | Pinned ≥ 1.39.1 | Latest patch | After GO-14 | OPEN |
+| D-06 | ECDS option | G (gRPC) / F (file) | G | Wed 20:00 | **F**. GO-14 S6 passed with option F only (`docs/GO/GO-14/S6.json`); G was never run, and `wg-controller` has no gRPC ECDS server. The demo stack renders `--ecds f` |
+| D-07 | `content-length` / body-size strategy | Per S5/S10 | Replace CL; read actual buffer | After S2/S10 | **DECIDED (default)**: replace CL; read the actual buffer (`get_http_request_body(0, u32::MAX)`). S10: `body_size` equals the buffer length in both modes. It grows per call while buffering and is per chunk when the filter continues (s10c calls in `docs/GO/GO-14/S10.json`; the summary's "cumulative" label for s10c is wrong). S5: CL replace gives correct framing H1/H2 (`docs/GO/GO-14/S5.json`) |
+| D-08 | Envoy digest | Pinned ≥ 1.39.1 | Latest patch | After GO-14 | **DECIDED**: `envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4`, the image used in GO-14 (`docs/GO/GO-14/summary.md`) and in `deploy/docker-compose.demo.yml` |
 | D-09 | `MAX_BODY` | 256 KiB / 1 MiB | 256 KiB (262144), equal to tap `max_buffered_rx_bytes` | — | DECIDED |
 | D-10 | Rooms | 1 / 3 | 3 | Thu 12:00 | OPEN |
 | D-11 | Block in video | Yes / No | Yes if GO-1 row A | Fri 09:00 | OPEN |
 | D-12 | `bool_from_lexical` | Ship / Cut | Cut if behind | Thu 12:00 | OPEN |
-| D-13 | Interpreter ABI path | R raw ABI / S SDK | Attempt R; S at Wed 20:00 | Wed 20:00 | OPEN |
+| D-13 | Interpreter ABI path | R raw ABI / S SDK | Attempt R; S at Wed 20:00 | Wed 20:00 | **R** (raw ABI, `crates/wg-abi`, commit `36bd5f5`). Build-verified only: the import gate of `scripts/build-wasm.ps1` passed on a clean build of `05b9f92` (wg-normalize imports equal the 10-entry allowlist, no `proxy_send_local_response`). These modules have not been loaded in Envoy yet (GO-14 used the spike's probe modules), and GO-2 did not pass, so the public wording stays "never calls local reply (tested, I-13)" |
 | D-14 | Breaker response to VM failures | Re-push + alert / ungraft | Re-push + alert; suspect after ≥ 3 in 60 s | Wed 22:00 | PROPOSED |
 
 ---
@@ -2463,14 +2463,14 @@ The index (A.0) must list every requirement heading below, in order; `scripts/ss
 
 | Item | Value | Recorded by | Date |
 | --- | --- | --- | --- |
-| Envoy image digest | `sha256:<fill>` | A | after GO-14 |
-| Envoy version / V8 version | `<fill>` | A | after GO-14 |
-| Rust toolchain | `<fill>` | A | — |
-| Active pinned backend digest + commit | `<fill>` | A | after D-02 |
-| `backend-fixed` digest + patch SHA | `<fill>` | A | after GO-10b |
-| `wg-normalize` module SHA-256 (stripped / unstripped) | `<fill>` | A | after GO-2 |
-| `wg-block` module SHA-256 | `<fill>` | A | — |
-| `wg-passthrough` module SHA-256 | `<fill>` | A | — |
+| Envoy image digest | `envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4` (GO-14 runs; `deploy/docker-compose.demo.yml`) | A | 2026-12-03 |
+| Envoy version / V8 version | Envoy `1.39.1` (`b579d07d3ad7ee11d32b105e91a5a39ad24718d7/1.39.1/Clean/RELEASE/BoringSSL`, GO-14 S1) / V8 `<fill>` (not recorded) | A | 2026-12-03 |
+| Rust toolchain | `rustc 1.100.1 (20ddd0171 2026-11-25)`, `wasm-tools 1.264.0`; host toolchain, no `rust-toolchain.toml`, no pinned build image | A | 2026-12-04 |
+| Active pinned backend digest + commit | Our test backend (`deploy/demo/backend/`); image `python:3.12-slim` pinned by tag only; no real OSS backend (D-02 default) | A | 2026-12-04 |
+| `backend-fixed` digest + patch SHA | Our test backend in fixed mode (`deploy/demo/backend/`), same image; no patch SHA | A | 2026-12-04 |
+| `wg-normalize` module SHA-256 (stripped / unstripped) | `377ec09035eff76f04964b1f6f1b924d7dcf4c308b3dce5e13a75a2fe094f86f` / `aceebcdabd027a0cb4fab361864229a60c20eacd60f754ff7dfd8af738c91aaa` (build of `05b9f92` with `scripts/build-wasm.ps1`). Host-dependent: the module embeds absolute source paths | A | 2026-12-04 |
+| `wg-block` module SHA-256 | `03ba1776b86282cf437cc565beea0b48ed994b651673de419f9c00a4b10bf18a` stripped (build of `05b9f92` with `scripts/build-wasm.ps1`). Host-dependent, as for `wg-normalize` | A | 2026-12-04 |
+| `wg-passthrough` module SHA-256 | `85d14c23e10168f5cbf4a3c8d92b41d0a9abe8a93044d36cb43f6ea4ac3a94b9` stripped (build of `05b9f92` with `scripts/build-wasm.ps1`; the module embeds no host path) | A | 2026-12-04 |
 | Verifier key ID | `wg-verifier-2026-12` | B | — |
 | Kiro IDE / CLI versions | `<fill>` | B | — |
 

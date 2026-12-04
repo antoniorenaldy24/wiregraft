@@ -127,8 +127,10 @@ def set_slot(module: str, mode: str | None = None, tag: str = "", allow_stop: st
     """Swap the ECDS resource (Option F). The temp file is created in the same
     directory inside wg-run and renamed with os.replace (inside render_ecds.py)."""
     version = f"go14-{int(time.time() * 1000)}"
+    # The tools container writes as root and the spike's Envoy runs as uid 101 ("other"), so the spike keeps
+    # 0644; the demo stack and wg-controller use 0640 with a shared group.
     args = ["python", "/deploy/render_ecds.py", "--out", ECDS_FILE, "--version", version,
-            "--module", module, "--allow-stop", allow_stop]
+            "--module", module, "--allow-stop", allow_stop, "--mode", "0644"]
     if mode:
         args += ["--probe-mode", mode]
     if tag:

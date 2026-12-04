@@ -155,7 +155,23 @@ describe("timeline", () => {
     expect(by.verify).toMatchObject({ status: "done", recorded: true, overBudget: false });
     expect(by.dry_run).toMatchObject({ status: "done", durationS: 21, budget: { kind: "target", s: 20 } });
     expect(by.graft).toMatchObject({ status: "done", durationS: 1, overBudget: false });
-    expect(by.retire).toMatchObject({ status: "done", durationS: 13, overBudget: true });
+    // k = 3 probes, flip after 3 s, then the fixed 10 s healthy canary: 13 s in all, within the retire budget.
+    expect(by.retire).toMatchObject({ status: "done", durationS: 13, budget: { kind: "max", s: 10 }, overBudget: false });
+  });
+
+  it("charges the retire budget up to the weighted flip, not the healthy canary after it", () => {
+    const start = events.findIndex((e) => e.type === "retire_progress");
+    const flip = events.findIndex((e) => e.type === "retire_progress" && e.detail != null && "flipped" in e.detail);
+    expect(start).toBeGreaterThan(-1);
+    expect(flip).toBeGreaterThan(start);
+    const retireOf = (es: readonly SseEvent[]) => timeline(fold(es)).find((s) => s.key === "retire");
+    // The same run with the flip (and everything after it) 11 s after the retire started: over budget.
+    const t0 = Date.parse(events[start]?.ts ?? "");
+    const late = events.map((e, i) => (i >= flip ? { ...e, ts: new Date(Math.max(Date.parse(e.ts), t0 + 11_000) + (i - flip) * 1000).toISOString().replace(".000Z", "Z") } : e));
+    expect(retireOf(late)).toMatchObject({ status: "done", overBudget: true });
+    // Without a flip event the whole step is charged.
+    const noFlip = events.filter((_, i) => i !== flip);
+    expect(retireOf(noFlip)).toMatchObject({ status: "done", durationS: 13, overBudget: true });
   });
 
   it("marks the next step as current while a run is in progress", () => {

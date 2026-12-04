@@ -59,6 +59,7 @@ export const T = {
   stepHuman: "human step, no time budget",
   overBudget: "over budget",
   budgetMax: (s: number) => `budget ≤ ${String(s)} s`,
+  budgetRetire: (s: number) => `budget ≤ ${String(s)} s up to the weighted flip; the healthy canary after the flip is not counted`,
   budgetTarget: (s: number) => `target ${String(s)} s`,
   seconds: (s: number) => `${String(s)} s`,
 

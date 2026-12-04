@@ -74,10 +74,14 @@ interface StepDef {
   readonly end: Milestone;
   readonly start: readonly Milestone[];
   readonly budget: TimelineStep["budget"];
+  /** Where the budgeted part ends, if not at `end` (falls back to `end` when the stream never reached it). */
+  readonly budgetEnd?: Milestone;
 }
 
 // §14.7: detect ≤ 3 s, plan ≤ 5 s, verify ≤ 25 s (or Recorded), dry run 20 s, activate ≤ 2 s, retire ≤ 10 s.
-// Human approval time is excluded from the budget.
+// Human approval time is excluded from the budget. Retire: the budget covers the probes up to the weighted
+// flip; the healthy canary that §8.8 runs after the flip lasts 10 s by itself (k = 3 probes + 10 s ≈ 13 s in a
+// normal run), so it is excluded like approval time. The step still shows the whole duration.
 const STEPS: readonly StepDef[] = [
   { key: "break", end: "break", start: [], budget: null },
   { key: "detect", end: "detect", start: ["break"], budget: { kind: "max", s: 3 } },
@@ -86,7 +90,7 @@ const STEPS: readonly StepDef[] = [
   { key: "dry_run", end: "dry_run_end", start: ["dry_run_start"], budget: { kind: "target", s: 20 } },
   { key: "approve", end: "approve", start: ["dry_run_end"], budget: null },
   { key: "graft", end: "graft", start: ["approve"], budget: { kind: "max", s: 2 } },
-  { key: "retire", end: "retire", start: ["retire_start"], budget: { kind: "max", s: 10 } },
+  { key: "retire", end: "retire", start: ["retire_start"], budget: { kind: "max", s: 10 }, budgetEnd: "retire_flip" },
 ];
 
 function seconds(a: At | undefined, b: At | undefined): number | null {
@@ -104,13 +108,14 @@ export function timeline(v: RoomView): TimelineStep[] {
     const start = s.start.map((k) => m[k]).find((x) => x !== undefined);
     const end = m[s.end];
     const durationS = seconds(start, end);
+    const budgetedS = seconds(start, (s.budgetEnd ? m[s.budgetEnd] : undefined) ?? end);
     const recorded = s.key === "verify" && v.cert?.at.label === "Recorded";
     let status: StepStatus;
     if (done[i]) status = "done";
     else if (i < lastDone) status = "not_seen";
     else if (i === lastDone + 1 && running) status = "current";
     else status = "pending";
-    const overBudget = !recorded && s.budget?.kind === "max" && durationS !== null && durationS > s.budget.s;
+    const overBudget = !recorded && s.budget?.kind === "max" && budgetedS !== null && budgetedS > s.budget.s;
     return { key: s.key, status, durationS, budget: s.budget, overBudget, recorded };
   });
 }

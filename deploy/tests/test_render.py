@@ -203,6 +203,21 @@ class SocketsEcdsAndKpi(unittest.TestCase):
             # Stats only: virtual clusters sit at the virtual-host level, before the routes.
             self.assertLess(text.index("virtual_clusters:"), text.index("- name: guarded_items_post"))
 
+    def test_kpi_virtual_clusters_count_requests_with_a_query_string(self):
+        # The route's `path` match ignores the query string; `:path` in a header matcher does not. Each cohort
+        # matches the guarded path with an optional query, and nothing longer.
+        for role, spike, text in all_renders():
+            vc = text[text.index("virtual_clusters:"):text.index("routes:")]
+            self.assertNotIn('exact: "/api/v1/items"', vc, role)
+            found = re.findall(r'\{ name: ":path", string_match: \{ safe_regex: \{ regex: "((?:[^"\\]|\\.)*)" \} \} \}', vc)
+            self.assertEqual(len(found), 3, role)
+            for yaml_value in found:
+                rx = re.compile(yaml_value.replace("\\\\", "\\"))   # YAML double-quoted "\\" is one backslash
+                for path in ("/api/v1/items", "/api/v1/items?", "/api/v1/items?limit=25&x=%2F"):
+                    self.assertTrue(rx.fullmatch(path), (role, path))
+                for path in ("/api/v1/itemsX", "/api/v1/items/1", "/api/v1/items\\?x", "/api/v1/item", "/x/api/v1/items"):
+                    self.assertFalse(rx.fullmatch(path), (role, path))
+
 
 class EcdsFile(unittest.TestCase):
     def test_passthrough_resource_shape(self):
@@ -227,6 +242,20 @@ class EcdsFile(unittest.TestCase):
             render_ecds.write_atomic(target, "two")
             self.assertEqual(target.read_text(), "two")
             self.assertEqual(sorted(os.listdir(d)), ["wg.graft.slot1.json"])
+
+    def test_file_mode_is_0640_like_the_controller(self):
+        # wg-controller's FileEcds writes 0640 (crates/wg-controller/src/ecds.rs FILE_MODE); so does the initial file.
+        self.assertEqual(render_ecds.FILE_MODE, 0o640)
+        ecds_rs = (Path(__file__).resolve().parents[2] / "crates/wg-controller/src/ecds.rs").read_text(encoding="utf-8")
+        self.assertIn("pub const FILE_MODE: u32 = 0o640;", ecds_rs)
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "wg.graft.slot1.json"
+            self.assertEqual(render_ecds.main(["--out", str(target), "--version", "v0"]), 0)
+            spike = Path(d) / "spike.json"
+            self.assertEqual(render_ecds.main(["--out", str(spike), "--version", "v0", "--mode", "0644"]), 0)
+            if os.name == "posix":
+                self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+                self.assertEqual(spike.stat().st_mode & 0o777, 0o644)
 
 
 if __name__ == "__main__":
